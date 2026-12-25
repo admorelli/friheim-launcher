@@ -1,3 +1,13 @@
 /target
 .vscode/*
 *.code-workspace
+
+# Flatpak staging: release binaries and the copied game-data manifest are
+# staged next to the Flatpak manifest at bundle time, never committed.
+packaging/flatpak/rpatchur
+packaging/flatpak/friheim-fetch-data
+packaging/flatpak/mkpatch
+packaging/flatpak/game-data-manifest.toml
+packaging/flatpak/build-dir/
+packaging/flatpak/.flatpak-builder/
+packaging/flatpak/repo/
