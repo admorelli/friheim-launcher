@@ -7,8 +7,6 @@
 
 use anyhow::{Context, Result};
 use futures::StreamExt;
-use md5::{Digest as _, Md5};
-use sha1::Sha1;
 use sha2::Sha256;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -213,19 +211,13 @@ pub async fn download_resumable(
     Ok(())
 }
 
-/// Stream the file once, computing MD5, SHA1 and (when pinned) SHA-256,
-/// and compare with the pinned values from the manifest.
-pub fn verify_hashes(
-    path: &Path,
-    expected_md5: &str,
-    expected_sha1: &str,
-    expected_sha256: Option<&str>,
-) -> Result<()> {
+/// Stream the file once, computing SHA-256 (the Friheim minimum;
+/// MD5/SHA-1 are not used anywhere, per NIST guidance) and compare
+/// with the pinned value from the manifest.
+pub fn verify_hashes(path: &Path, expected_sha256: &str) -> Result<()> {
     println!("{}", crate::messages::verifying_hashes(path));
     let mut file =
         std::fs::File::open(path).with_context(|| format!("opening {}", path.display()))?;
-    let mut md5 = Md5::new();
-    let mut sha1 = Sha1::new();
     let mut sha256 = <Sha256 as sha2::Digest>::new();
     let mut buffer = [0u8; 1024 * 1024];
     loop {
@@ -233,34 +225,15 @@ pub fn verify_hashes(
         if read == 0 {
             break;
         }
-        md5.update(&buffer[..read]);
-        sha1.update(&buffer[..read]);
         sha2::Digest::update(&mut sha256, &buffer[..read]);
     }
-    let md5_hex = hex(&md5.finalize());
-    let sha1_hex = hex(&sha1.finalize());
-    anyhow::ensure!(
-        md5_hex.eq_ignore_ascii_case(expected_md5),
-        "{}",
-        crate::messages::hash_mismatch("MD5", &md5_hex, expected_md5)
-    );
-    anyhow::ensure!(
-        sha1_hex.eq_ignore_ascii_case(expected_sha1),
-        "{}",
-        crate::messages::hash_mismatch("SHA1", &sha1_hex, expected_sha1)
-    );
     let sha256_hex = hex(&sha2::Digest::finalize(sha256));
-    if let Some(expected) = expected_sha256 {
-        anyhow::ensure!(
-            sha256_hex.eq_ignore_ascii_case(expected),
-            "{}",
-            crate::messages::hash_mismatch("SHA-256", &sha256_hex, expected)
-        );
-    }
-    println!(
+    anyhow::ensure!(
+        sha256_hex.eq_ignore_ascii_case(expected_sha256),
         "{}",
-        crate::messages::hashes_ok(&md5_hex, &sha1_hex, &sha256_hex)
+        crate::messages::hash_mismatch("SHA-256", &sha256_hex, expected_sha256)
     );
+    println!("{}", crate::messages::hashes_ok(&sha256_hex));
     Ok(())
 }
 

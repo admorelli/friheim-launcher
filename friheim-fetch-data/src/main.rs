@@ -1,7 +1,7 @@
 //! friheim-fetch-data — presentation layer (CLI).
 //!
 //! Downloads the pinned, archived iRO game data (see
-//! game-data-manifest.toml), verifies MD5/SHA1 and extracts data.grf,
+//! game-data-manifest.toml), verifies SHA-256 and extracts data.grf,
 //! rdata.grf, BGM/ and System/ into the destination folder. Designed to be
 //! executed by the Friheim launcher (automatic update flow, no Setup
 //! button) or directly by players.
@@ -68,14 +68,14 @@ fn marker_matches(dest: &Path, manifest: &Manifest) -> bool {
         return false;
     };
     text.contains(&format!("version = \"{}\"", manifest.version))
-        && text.contains(&format!("md5 = \"{}\"", manifest.md5))
+        && text.contains(&format!("sha256 = \"{}\"", manifest.sha256))
         && dest.join("data.grf").exists()
 }
 
 fn write_marker(dest: &Path, manifest: &Manifest, system_dir: &str) -> Result<()> {
     let text = format!(
-        "# Written by friheim-fetch-data. Do not edit by hand.\nname = \"{}\"\nversion = \"{}\"\nsource = \"{}\"\nmd5 = \"{}\"\nsha1 = \"{}\"\nsystem_dir = \"{}\"\n",
-        manifest.name, manifest.version, manifest.source, manifest.md5, manifest.sha1, system_dir
+        "# Written by friheim-fetch-data. Do not edit by hand.\nname = \"{}\"\nversion = \"{}\"\nsource = \"{}\"\nsha256 = \"{}\"\nsystem_dir = \"{}\"\n",
+        manifest.name, manifest.version, manifest.source, manifest.sha256, system_dir
     );
     std::fs::write(marker_path(dest), text).context("writing data marker")?;
     Ok(())
@@ -182,6 +182,8 @@ async fn run(args: Args) -> Result<i32> {
     println!("{}", messages::destination(&args.dest));
 
     if marker_matches(&args.dest, &manifest) && !args.force {
+        // Rewrite a legacy MD5/SHA-1 marker in SHA-256 form.
+        let _ = write_marker(&args.dest, &manifest, "System");
         println!("{}", messages::DATA_ALREADY_PRESENT);
         if let Some(patch) = &patch {
             ensure_client(&args.dest, patch, args.connections).await?;
@@ -224,7 +226,7 @@ async fn run(args: Args) -> Result<i32> {
             .await?;
         }
     }
-    download::verify_hashes(&archive_path, &manifest.md5, &manifest.sha1, manifest.sha256.as_deref())?;
+    download::verify_hashes(&archive_path, &manifest.sha256)?;
 
     println!("{}", messages::extracting_into(&args.dest));
     let report = extract::extract_selected(&archive_path, &args.dest, &manifest)?;

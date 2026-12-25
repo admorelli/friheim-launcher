@@ -52,8 +52,17 @@ presentation layer. `gruf` must not depend on `rpatchur` or `mkpatch`.
 
 - **Pinned downloads only**: every downloadable (client build, plugin,
   patch, official data archive) is referenced by manifest + hash (size and
-  SHA-256/MD5 as published) and verified before use. No floating "latest"
+  SHA-256 minimum — legacy weak hashes are never accepted as proof,
+  even when a publisher offers only those; pin our own SHA-256) and
+  verified before use. No floating "latest"
   URLs; a changed hash is a deliberate, reviewed lock/manifest update.
+- **Cryptography (NIST-aligned, Allan 2026-12-25)**: TLS 1.3 for every
+  network hop, internal hops included — "internal network" is never a
+  reason for plaintext. Approved algorithms only: SHA-256+ hashes,
+  Argon2id passwords, Ed25519 manifest signatures, AES-GCM/ChaCha20-
+  Poly1305 where symmetric encryption is needed. Keys are generated,
+  stored, rotated and revoked deliberately; no shared long-lived
+  secrets across nodes.
 - Official game data is player-supplied and **never committed** to any
   Friheim repo; the launcher fetches the locked official source onto the
   player's machine and verifies it there.

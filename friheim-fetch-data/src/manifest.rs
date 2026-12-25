@@ -16,10 +16,7 @@ pub struct Manifest {
     pub url: String,
     pub archive_file: String,
     pub size: u64,
-    pub md5: String,
-    pub sha1: String,
-    #[serde(default)]
-    pub sha256: Option<String>,
+    pub sha256: String,
     pub extract: Vec<String>,
 }
 
@@ -28,19 +25,10 @@ impl Manifest {
         let manifest: Manifest = toml::from_str(text).context("invalid game-data manifest")?;
         anyhow::ensure!(manifest.size > 0, "manifest size must be positive");
         anyhow::ensure!(
-            manifest.md5.len() == 32 && manifest.md5.chars().all(|c| c.is_ascii_hexdigit()),
-            "manifest md5 must be 32 hex chars"
+            manifest.sha256.len() == 64
+                && manifest.sha256.chars().all(|c| c.is_ascii_hexdigit()),
+            "manifest sha256 must be 64 hex chars (SHA-256 minimum)"
         );
-        anyhow::ensure!(
-            manifest.sha1.len() == 40 && manifest.sha1.chars().all(|c| c.is_ascii_hexdigit()),
-            "manifest sha1 must be 40 hex chars"
-        );
-        if let Some(sha256) = &manifest.sha256 {
-            anyhow::ensure!(
-                sha256.len() == 64 && sha256.chars().all(|c| c.is_ascii_hexdigit()),
-                "manifest sha256 must be 64 hex chars"
-            );
-        }
         anyhow::ensure!(
             manifest.extract.iter().any(|e| e == "data.grf"),
             "manifest extract list must include data.grf"

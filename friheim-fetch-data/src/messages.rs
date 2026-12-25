@@ -96,7 +96,7 @@ pub fn assembled_archive_size(actual: u64, expected: u64) -> String {
 }
 
 pub fn verifying_hashes(path: &Path) -> String {
-    format!("Verifying MD5/SHA1/SHA-256 of {} ...", path.display())
+    format!("Verifying SHA-256 of {} ...", path.display())
 }
 
 pub fn hash_mismatch(algorithm: &str, actual: &str, expected: &str) -> String {
@@ -105,8 +105,8 @@ pub fn hash_mismatch(algorithm: &str, actual: &str, expected: &str) -> String {
     )
 }
 
-pub fn hashes_ok(md5: &str, sha1: &str, sha256: &str) -> String {
-    format!("Hashes OK (md5 {md5}, sha1 {sha1}, sha256 {sha256})")
+pub fn hashes_ok(sha256: &str) -> String {
+    format!("SHA-256 OK ({sha256})")
 }
 
 pub fn extracted(path: &Path, size: &str) -> String {

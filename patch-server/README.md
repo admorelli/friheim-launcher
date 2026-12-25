@@ -8,7 +8,7 @@ with its SHA-256 in the manifest.
 It **never** hosts official game data (GRF/System/BGM/client zip) or
 deltas that rebuild official files. The signed manifest points the
 Setup tool at the official/recognised archived game-data source, pinned
-by size + MD5/SHA1 in `../game-data-manifest.toml`; downloads are
+by size + SHA-256 (the minimum accepted hash) in `../game-data-manifest.toml`; downloads are
 verified client-side. A local test manifest may override that URL with
 a `127.0.0.1` simulation and must set `"test_override": true` — such a
 manifest is never a public source and is never committed with a real
