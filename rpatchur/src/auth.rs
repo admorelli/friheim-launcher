@@ -108,6 +108,64 @@ pub async fn login(api_url: &str, username: &str, password: &str) -> Result<Laun
     if !response.status().is_success() {
         return Err(anyhow!("Sign-in failed"));
     }
+    session_from_response(response, username).await
+}
+
+/// Create the global Friheim account without SSO (Allan,
+/// 2026-12-25): username, email and password go once to the global
+/// account API (Argon2id there, never stored here) and the reply
+/// session signs the launcher in immediately. API error messages
+/// are relayed verbatim: closed registration, taken username and
+/// the local captcha placeholder must read honestly, not as a
+/// generic failure.
+pub async fn register(
+    api_url: &str,
+    username: &str,
+    email: &str,
+    sex: &str,
+    password: &str,
+    elapsed_ms: u64,
+) -> Result<LauncherSession> {
+    let base = validate_api_url(api_url)?;
+    let response = client()?
+        .post(format!("{base}/api/register"))
+        .header("X-Friheim-Panel", "1")
+        .header(reqwest::header::CONTENT_TYPE, "application/json")
+        .body(
+            serde_json::json!({
+                "username": username,
+                "email": email,
+                "sex": sex,
+                "password": password,
+                "acceptRules": true,
+                "website": "",
+                "elapsedMs": elapsed_ms,
+            })
+            .to_string(),
+        )
+        .send()
+        .await
+        .context("Account service unavailable")?;
+    if !response.status().is_success() {
+        let body: serde_json::Value = response
+            .text()
+            .await
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default();
+        let message = body["message"]
+            .as_str()
+            .filter(|m| !m.is_empty() && m.len() <= 300)
+            .unwrap_or("Registration failed. Try again later.");
+        return Err(anyhow!("{message}"));
+    }
+    session_from_response(response, username).await
+}
+
+async fn session_from_response(
+    response: reqwest::Response,
+    fallback_username: &str,
+) -> Result<LauncherSession> {
     let token = response
         .headers()
         .get_all(reqwest::header::SET_COOKIE)
@@ -123,7 +181,7 @@ pub async fn login(api_url: &str, username: &str, password: &str) -> Result<Laun
         .unwrap_or_default();
     let username = body["username"]
         .as_str()
-        .unwrap_or(username)
+        .unwrap_or(fallback_username)
         .to_string();
     let session = LauncherSession { username, token };
     save_session(&session)?;

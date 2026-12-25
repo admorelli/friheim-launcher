@@ -730,6 +730,7 @@ fn handle_json_request(ctx: &UiContext, request: &str) {
                 let function_params = json_req["parameters"].clone();
                 match function_name {
                     "auth_login" => handle_auth_login(ctx, function_params),
+                    "auth_register" => handle_auth_register(ctx, function_params),
                     "realm_select" => handle_realm_select(ctx, function_params),
                     "open_url" => handle_open_url(function_params),
                     _ => {
@@ -889,6 +890,56 @@ fn handle_auth_login(ctx: &UiContext, parameters: Value) {
                 None,
                 Some("Sign-in failed. One Friheim account works on every server - check your username and password."),
             ),
+        }
+    });
+}
+
+/// Parameters expected for launcher account creation without SSO.
+/// The password is used once against the global account API and
+/// never stored, logged, or passed to the game client.
+#[derive(Deserialize)]
+struct AuthRegisterParameters {
+    username: String,
+    email: String,
+    sex: String,
+    password: String,
+    #[serde(rename = "elapsedMs")]
+    elapsed_ms: u64,
+}
+
+fn handle_auth_register(ctx: &UiContext, parameters: Value) {
+    let params: AuthRegisterParameters = match serde_json::from_value(parameters) {
+        Ok(params) => params,
+        Err(_) => {
+            send_auth(ctx, None, Some("Registration failed. Check the form and try again."));
+            return;
+        }
+    };
+    let ctx = ctx.clone();
+    let api_url = global_api_url(&ctx);
+    thread::spawn(move || {
+        let runtime = match tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        {
+            Ok(runtime) => runtime,
+            Err(_) => {
+                send_auth(&ctx, None, Some("Account service unavailable."));
+                return;
+            }
+        };
+        match runtime.block_on(auth::register(
+            &api_url,
+            &params.username,
+            &params.email,
+            &params.sex,
+            &params.password,
+            params.elapsed_ms,
+        )) {
+            Ok(session) => send_auth(&ctx, Some(&session.username), None),
+            // Relay the API message: closed registration, taken
+            // username/email and throttling must read honestly.
+            Err(error) => send_auth(&ctx, None, Some(&error.to_string())),
         }
     });
 }

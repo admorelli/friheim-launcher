@@ -142,13 +142,14 @@
   .ghost:hover{background:#ffffff1a}
 
   /* ---- account / sign-in ---- */
-  #signin-card{max-width:460px}
+  #signin-card,#register-card{max-width:460px}
   .auth-form{display:grid;gap:13px;margin-top:6px}
   .auth-form label{font-size:13px;color:var(--fri-muted);display:grid;gap:6px;font-weight:600}
-  .auth-form input{font:inherit;color:var(--fri-text);background:#06121f99;
+  .auth-form input,.auth-form select{font:inherit;color:var(--fri-text);background:#06121f99;
     border:1px solid var(--fri-line);border-radius:11px;padding:13px 14px;min-width:0}
+  .auth-form label.check{display:flex;align-items:center;gap:9px}
   .auth-form input[aria-invalid="true"]{border-color:#fca5a5aa}
-  #btn-auth-submit{padding:14px;font-size:16px;background:var(--fri-teal-600);
+  #btn-auth-submit,#btn-register-submit{padding:14px;font-size:16px;background:var(--fri-teal-600);
     color:#ecfdf5;display:flex;align-items:center;justify-content:center;gap:10px}
   .spinner{width:17px;height:17px;flex:none;border-radius:50%;
     border:2.5px solid #ecfdf555;border-top-color:#ecfdf5;
@@ -371,6 +372,27 @@
       <div class="feedback" id="auth-feedback" role="alert"></div>
       <p class="auth-note" data-i18n="authNote">Your password goes only to the Friheim API (Argon2id on the server) and is never stored by the launcher or sent to the game client. Google/Discord sign-in will use the browser/device-code flow when production SSO is configured.</p>
     </section>
+    <section class="panel" id="register-card">
+      <h3 data-i18n="createAccount">Create account</h3>
+      <p class="auth-note" data-i18n="registerNote">No provider account needed: username, email and password create your one Friheim account for Pure, Swift and Storm, signed in immediately. Local testers: no captcha yet (rate-limited instead) and no verification email is sent yet — both arrive before public opening.</p>
+      <form class="auth-form" id="register-form" autocomplete="on" onsubmit="return authRegister(event)">
+        <label><span data-i18n="username">Username</span>
+          <input id="register-username" name="username" autocomplete="username" required minlength="4" maxlength="23" pattern="[A-Za-z0-9_-]+"></label>
+        <label><span data-i18n="email">Email</span>
+          <input id="register-email" name="email" type="email" autocomplete="email" required maxlength="39"></label>
+        <label><span data-i18n="characterSex">Character sex</span>
+          <select id="register-sex" name="sex"><option value="M">Male</option><option value="F">Female</option></select></label>
+        <label><span data-i18n="password">Password</span>
+          <input id="register-password" name="password" type="password" autocomplete="new-password" required minlength="10" maxlength="128"></label>
+        <label><span data-i18n="repeatPassword">Repeat password</span>
+          <input id="register-password2" name="password2" type="password" autocomplete="new-password" required minlength="10" maxlength="128"></label>
+        <label class="check"><input id="register-accept" type="checkbox" required> <span data-i18n="acceptRules">I accept the server rules</span></label>
+        <button id="btn-register-submit" type="submit">
+          <span class="spinner" aria-hidden="true"></span>
+          <span id="btn-register-submit-label" data-i18n="createAccount">Create account</span></button>
+      </form>
+      <div class="feedback" id="register-feedback" role="alert"></div>
+    </section>
     <section class="panel" id="signedin-card">
       <h3 id="signedin-title">Signed in</h3>
       <dl class="kv">
@@ -454,7 +476,12 @@
     ahSoon:'The Auction House is not open yet. When it is, your listings, buy orders and history will live here and in game.',
     baseJob:function(b,j){return 'Base '+b+' \u00b7 Job '+j;},
     onlineNow:'Online now', lastMap:function(m){return 'Last map: '+m;},
-    accountLede:'One account for launcher, panel and game. Play uses a one-time ticket \u2014 the client never asks for your password.',
+    accountLede:'One Friheim account for every server \u2014 sign in once, then pick Pure, Swift or Storm on the Play view. Characters stay separate per server. Play uses a one-time ticket; the client never asks for your password.',
+    createAccount:'Create account', creatingAccount:'Creating account\u2026',
+    email:'Email', characterSex:'Character sex', repeatPassword:'Repeat password',
+    acceptRules:'I accept the server rules',
+    registerNote:'No provider account needed: username, email and password create your one Friheim account for Pure, Swift and Storm, signed in immediately. Local testers: no captcha yet (rate-limited instead) and no verification email is sent yet \u2014 both arrive before public opening.',
+    passwordsMismatch:'Passwords do not match.',
     settingsLede:'You normally do not need to touch this.',
     settingsHtml:'On opening, the launcher checks the patch server\u2019s signed manifest, applies Friheim patches and downloads any missing client and data. While idle it checks for new patches every 30 seconds, pausing during play and backing off when offline. The launcher also updates itself from a signed release manifest, with rollback if the new version fails to start.',
     officialDataHtml:'Official game data is never hosted by Friheim \u2014 it is obtained from the official/archived source named in the manifest and verified by SHA-256 before installing.',
@@ -816,6 +843,9 @@
   var signedInUser=null;
   var authBusy=false;
   var authAttempted=false;
+  var registerBusy=false;
+  var registerAttempted=false;
+  var registerStartedAt=Date.now();
   function setAuthBusy(busy){
     authBusy=busy;
     var btn=el('btn-auth-submit');
@@ -840,6 +870,42 @@
     password='';
     return false;
   }
+  function registerFeedback(kind,msg){
+    var f=el('register-feedback');
+    if(!msg){f.className='feedback';f.innerHTML='';return}
+    f.className='feedback show '+kind;
+    f.innerHTML=(kind==='ok'?ICON_OK:kind==='err'?ICON_ERR:'')+'<span>'+esc(msg)+'</span>';
+  }
+  function setRegisterBusy(busy){
+    registerBusy=busy;
+    var btn=el('btn-register-submit');
+    btn.disabled=busy;
+    btn.classList.toggle('busy',busy);
+    el('btn-register-submit-label').textContent=busy?S.creatingAccount:S.createAccount;
+  }
+  function authRegister(ev){
+    ev.preventDefault();
+    if(registerBusy||authBusy)return false;
+    var password=el('register-password').value;
+    if(password!==el('register-password2').value){
+      registerFeedback('err',S.passwordsMismatch);
+      return false;
+    }
+    var username=el('register-username').value.trim();
+    var email=el('register-email').value.trim();
+    var sex=el('register-sex').value;
+    el('register-password').value='';
+    el('register-password2').value='';
+    registerAttempted=true;
+    authAttempted=true;
+    setRegisterBusy(true);
+    registerFeedback('info',S.creatingAccount);
+    external.invoke(JSON.stringify({function:'auth_register',parameters:{
+      username:username,email:email,sex:sex,password:password,
+      elapsedMs:Date.now()-registerStartedAt}}));
+    password='';
+    return false;
+  }
   function authLogout(){
     external.invoke('auth_logout');
   }
@@ -853,6 +919,7 @@
       chipBtn.classList.add('ghost-mode');
       el('panel-lock').style.display='none';
       el('signin-card').style.display='none';
+      el('register-card').style.display='none';
       el('signedin-card').style.display='block';
       el('signedin-username').textContent=signedInUser;
       el('signedin-title').textContent=S.signedInAs(signedInUser);
@@ -866,6 +933,7 @@
       chipBtn.classList.remove('ghost-mode');
       el('panel-lock').style.display='';
       el('signin-card').style.display='block';
+      el('register-card').style.display='block';
       el('signedin-card').style.display='none';
       el('panel-locked').style.display='block';
       el('panel-content').style.display='none';
@@ -873,13 +941,16 @@
     el('play-reason').textContent=playReason();
   }
   function friheimAuth(s){
-    var wasBusy=authBusy;
+    var wasBusy=authBusy||registerBusy;
     setAuthBusy(false);
+    setRegisterBusy(false);
     if(s&&s.username){
       var fresh=authAttempted&&wasBusy;
       signedInUser=s.username;
       authAttempted=false;
+      registerAttempted=false;
       authFeedback(null);
+      registerFeedback(null);
       renderAccount();
       el('signedin-feedback').innerHTML=ICON_OK+'<span>'+esc(S.welcomeBack(s.username))+'</span>';
       if(fresh){
@@ -891,17 +962,24 @@
       signedInUser=null;
       renderAccount();
       if(s&&s.error){
-        authFeedback('err',s.error);
-        el('auth-password').setAttribute('aria-invalid','true');
-        var card=el('signin-card');
-        card.classList.remove('shake');void card.offsetWidth;card.classList.add('shake');
+        if(registerAttempted){
+          registerFeedback('err',s.error);
+          var rcard=el('register-card');
+          rcard.classList.remove('shake');void rcard.offsetWidth;rcard.classList.add('shake');
+        }else{
+          authFeedback('err',s.error);
+          el('auth-password').setAttribute('aria-invalid','true');
+          var card=el('signin-card');
+          card.classList.remove('shake');void card.offsetWidth;card.classList.add('shake');
+          el('auth-password').focus();
+        }
         toast('err',s.error);
-        el('auth-password').focus();
       }else if(hadUser){
         authFeedback('info',S.signedOutToast);
         toast('ok',S.signedOutToast);
       }
       authAttempted=false;
+      registerAttempted=false;
     }
     el('account-status').textContent=signedInUser?S.signedInAs(signedInUser):'';
   }
