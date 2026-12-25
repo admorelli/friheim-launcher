@@ -71,7 +71,7 @@ presentation layer. `gruf` must not depend on `rpatchur` or `mkpatch`.
 - No secrets in git or in shipped config; mirrors/URLs in config are public
   endpoints, credentials are the player's and stay on their machine.
 - Known upstream limits stay documented (GRF build only 0x200, no RGZ/GPF,
-  patcher cannot self-update) unless deliberately lifted with tests.
+  launcher payload self-updates from a signed manifest) unless deliberately lifted with tests.
 
 ## YAGNI over upstream rpatchur
 

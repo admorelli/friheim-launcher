@@ -9,7 +9,14 @@ hosted or redistributed by Friheim.
 ## Build (test bundle)
 
 Binaries come from the launcher workspace release build
-(`rpatchur`, `friheim-fetch-data`, `mkpatch`). Stage them next to this
+(`rpatchur`, `friheim-fetch-data`, `mkpatch`) — **built in the
+Ubuntu 22.04 container (old-glibc container only, GLIBC 2.35 at
+most), never on the host**. A host build (e.g. CachyOS) links a
+newer glibc than the Flatpak runtime provides: payload 0.4.4
+required GLIBC 2.39, its staged health check failed with exit
+status 127 on 2026-12-25 and auto-update rolled back. Check the
+highest `GLIBC_` symbol with `objdump -T` before staging or
+signing. Stage them next to this
 manifest together with `game-data-manifest.toml`, then:
 
     flatpak-builder --user --install-deps-from=flathub --force-clean \
@@ -41,10 +48,15 @@ rejected. Instead the UI layer was ported to `wry`/`tao`
 `external.invoke(...)` JavaScript bridge via an initialization script,
 so this package uses the current `org.gnome.Platform` 50.
 
-Flatpak auto-update note: a published Flatpak updates through its
-repository; a side-loaded `.flatpak` bundle does not self-update. The
-launcher self-update design (signed manifest + helper + rollback)
-applies to AppImage/zip/dmg; for Flatpak prefer a Friheim repo remote.
+Auto-update: this bundle is a stable bootstrap. The launcher payload
+self-updates into the app data dir on every start from an
+Ed25519-signed release manifest (SHA-256 pinned, staged, health-checked,
+automatic rollback). See `../../docs/launcher-auto-update.md`. A
+pre-bootstrap bundle needs one final manual reinstall; after that no
+manual reinstall is needed for launcher updates. Exception:
+desktop icon, `app_id`/taskbar identity and Flatpak permissions
+(finish-args) live in this bundle, not in the payload — changing
+them always needs one manual bundle reinstall.
 
 
 ## Local patch-server test (2026-12-25)

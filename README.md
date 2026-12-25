@@ -24,7 +24,6 @@ Known Limitations
 -----------------
 
 * Can only build GRF files in version 0x200
-* Cannot automatically update the patcher executable
 * No support for `RGZ` and `GPF` patch formats
 * Cannot patch GRF files containing multiple entries pointing to the same
 offset
@@ -113,7 +112,62 @@ from the Play button. It can also be run directly:
     ./friheim-fetch-data --dest game-data
     ./friheim-fetch-data --check --dest game-data
 
+Periodic patch checks
+---------------------
+
+While idle, the launcher checks for new game patches every 30 seconds.
+The check only reads metadata: the Ed25519-signed patch manifest
+(SHA-256 pins for client, game data and patches) and the patch list,
+which must name exactly the signed patches. A changed fingerprint runs
+the existing full update flow; an unchanged one leaves Play ready and
+only updates the small status line. Checks pause while the game or a
+full update is running, and offline failures back off exponentially
+(60s, 120s, 240s, then 5 minutes) without discarding the last verified
+ready state.
+
+Launcher auto-update
+--------------------
+
+After the one-time bootstrap install, the launcher updates itself on
+every start from an Ed25519-signed release manifest (SHA-256 pinned
+payload, staged install, health check, automatic rollback, never while
+the game is running). See `docs/launcher-auto-update.md`.
+
+Release binaries: old-glibc container only
+------------------------------------------
+
+**Never publish a payload binary built on the host.** Every Linux
+binary shipped to players — `rpatchur`, `friheim-fetch-data`,
+`mkpatch` and the game client — is built in the Ubuntu 22.04
+container, so it needs at most GLIBC 2.35 and runs inside the
+Flatpak runtime. A build on a rolling-release host (e.g. CachyOS)
+links the host's newer glibc and cannot even start in the runtime.
+
+This regressed once, on 2026-12-25: launcher payload 0.4.4 was
+host-built, required GLIBC 2.39, the staged health check failed
+with exit status 127 (dynamic loader could not start it) and
+auto-update correctly rolled back to 0.4.3. Rollback working is
+not a pass: the release was still broken. Before signing any
+release manifest, check the staged binaries' highest GLIBC symbol
+(e.g. `objdump -T <bin> | grep -o 'GLIBC_[0-9.]*' | sort -V | tail`)
+and require 2.35 or lower.
+
+Bundle vs payload: the Flatpak bundle is the one-time bootstrap.
+Desktop icon, `app_id`/taskbar identity and Flatpak permissions
+(finish-args such as `--talk-name=org.a11y.Bus`) live in the
+bundle, so changing them needs one manual bundle reinstall.
+The self-updating payload only carries launcher code and page;
+it cannot change the installed icon or permissions.
+
 To bump the game data to a newer version later, update
 `game-data-manifest.toml` (name, version, URL, size, SHA-256 together),
 verify the new archive end to end, and update `versions.lock.json` in the
 Friheim umbrella repository.
+
+Launcher lifecycle
+------------------
+
+Play hides the launcher while the game runs and brings it back, with
+Play ready again, when the client closes. One launcher instance and
+one game client only; updates never run under a live game. See
+`docs/launcher-lifecycle.md`.
