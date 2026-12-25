@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Friheim — Midgard Pure</title>
+<style>
+  /* Friheim design tokens — align with the visual identity document
+     when it lands; change values here only. */
+  :root{
+    --fri-navy-950:#06121f; --fri-navy-900:#0a1e33; --fri-navy-800:#102a44;
+    --fri-teal-300:#5eead4; --fri-teal-400:#2dd4bf; --fri-teal-600:#0f766e;
+    --fri-gold-300:#f0c75e; --fri-gold-400:#e3b341; --fri-gold-ink:#231a04;
+    --fri-text:#eaf2f8; --fri-muted:#9fc3d8; --fri-faint:#6f93ab;
+    --fri-card:#ffffff0d; --fri-line:#ffffff1f; --fri-err:#fca5a5;
+    --fri-radius:16px;
+    --fri-font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    --fri-mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;font-family:var(--fri-font);color:var(--fri-text);
+    background:
+      radial-gradient(900px 480px at 85% -10%,#14532d55,transparent 60%),
+      radial-gradient(800px 520px at -10% 110%,#0f766e44,transparent 60%),
+      linear-gradient(160deg,var(--fri-navy-900) 0%,var(--fri-navy-800) 55%,#0d3b3e 100%);
+    display:flex;flex-direction:column;overflow:hidden}
+  header{padding:20px 34px 4px;display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+  .brand{display:flex;align-items:center;gap:14px}
+  .mark{width:46px;height:46px;border-radius:13px;flex:none;display:grid;place-items:center;
+    background:linear-gradient(145deg,var(--fri-teal-600),var(--fri-navy-800));
+    border:1px solid #2dd4bf66;font-size:24px;font-weight:800;color:var(--fri-gold-300)}
+  h1{margin:0;font-size:30px;letter-spacing:.4px;line-height:1.1}
+  h1 .gold{color:var(--fri-gold-400)}
+  .sub{color:var(--fri-muted);margin-top:3px;font-size:14px}
+  .badge{background:#134e4a99;color:var(--fri-teal-300);border:1px solid #2dd4bf55;
+    border-radius:999px;padding:5px 12px;font-size:11px;font-weight:700;
+    letter-spacing:.8px;white-space:nowrap;margin-top:6px}
+  main{padding:12px 34px 18px;display:flex;flex-direction:column;gap:14px;flex:1;min-height:0}
+  .realms{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .realm{background:var(--fri-card);border:1px solid var(--fri-line);
+    border-radius:var(--fri-radius);padding:12px 14px;position:relative}
+  .realm.active{border-color:#e3b34188;background:linear-gradient(160deg,#e3b3411f,#ffffff08)}
+  .realm h3{margin:0;font-size:15px}
+  .realm .rate{color:var(--fri-gold-300);font-weight:700;font-size:13px}
+  .realm p{margin:4px 0 0;color:var(--fri-muted);font-size:12.5px;line-height:1.45}
+  .realm .soon{position:absolute;top:10px;right:12px;font-size:10.5px;font-weight:700;
+    letter-spacing:.6px;color:var(--fri-faint);text-transform:uppercase}
+  .realm.dim{opacity:.62}
+  .panel{background:var(--fri-card);border:1px solid var(--fri-line);
+    border-radius:var(--fri-radius);padding:16px 18px}
+  .panel-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+  #status{font-size:16px;font-weight:600;line-height:1.45}
+  #status .ok{color:var(--fri-teal-300)} #status .err{color:var(--fri-err)}
+  #detail{color:var(--fri-muted);font-size:13px;margin-top:2px;min-height:18px}
+  .steps{display:flex;gap:8px;margin:14px 0 4px;flex-wrap:wrap}
+  .step{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--fri-faint);
+    border:1px solid var(--fri-line);border-radius:999px;padding:5px 11px 5px 7px}
+  .step .dot{width:17px;height:17px;border-radius:50%;display:grid;place-items:center;
+    font-size:10px;font-weight:800;background:#ffffff14;color:var(--fri-muted)}
+  .step.doing{color:var(--fri-text);border-color:#2dd4bf77}
+  .step.doing .dot{background:var(--fri-teal-600);color:#ecfdf5;animation:pulse 1.1s ease-in-out infinite}
+  .step.done{color:var(--fri-teal-300)}
+  .step.done .dot{background:var(--fri-teal-400);color:#04211d;animation:none}
+  .step.fail{color:var(--fri-err);border-color:#fca5a577}
+  .step.fail .dot{background:#7f1d1d;color:#fecaca;animation:none}
+  @keyframes pulse{50%{opacity:.45}}
+  .bar{height:9px;background:#ffffff14;border-radius:999px;overflow:hidden;margin:12px 0 2px}
+  .bar>i{display:block;height:100%;width:0;border-radius:999px;
+    background:linear-gradient(90deg,var(--fri-teal-400),var(--fri-gold-400));
+    transition:width .35s ease}
+  .bar.indet>i{width:38%;animation:slide 1.15s ease-in-out infinite alternate}
+  @keyframes slide{from{margin-left:0}to{margin-left:62%}}
+  .actions{display:flex;align-items:center;gap:12px;margin-top:auto}
+  button{font-family:inherit;border:0;border-radius:12px;cursor:pointer;font-weight:700}
+  button:disabled{opacity:.35;cursor:not-allowed}
+  #btn-play{flex:1;padding:17px 28px;font-size:19px;letter-spacing:.4px;color:var(--fri-gold-ink);
+    background:linear-gradient(180deg,var(--fri-gold-300),var(--fri-gold-400));
+    box-shadow:0 8px 26px #e3b34133}
+  #btn-play:not(:disabled):hover{filter:brightness(1.06)}
+  .ghost{background:#ffffff10;color:var(--fri-text);border:1px solid #ffffff2a;
+    padding:13px 18px;font-size:14px}
+  .ghost:hover{background:#ffffff1a}
+  #btn-retry{display:none;background:var(--fri-teal-600);color:#ecfdf5;
+    padding:17px 24px;font-size:16px}
+  #settings{display:none}
+  #settings p{margin:6px 0;color:#c7dbe8;font-size:13.5px;line-height:1.55}
+  code{background:var(--fri-navy-950);padding:1px 6px;border-radius:5px;
+    color:var(--fri-teal-300);font-family:var(--fri-mono);font-size:12px}
+  #log{display:none;background:var(--fri-navy-950);border:1px solid var(--fri-line);
+    border-radius:10px;padding:10px 12px;margin-top:10px;
+    font:11.5px/1.55 var(--fri-mono);max-height:132px;overflow:auto;
+    white-space:pre-wrap;color:#bfe3d8}
+  footer{display:none;padding:0 34px 16px;color:var(--fri-faint);font-size:12px;
+    display:flex;justify-content:space-between;gap:12px}
+  a{color:var(--fri-teal-300)}
+  #btn-play{display:flex;align-items:center;justify-content:center;gap:10px}
+  .icon-play{width:18px;height:18px;flex:none}
+  .step .dot svg{width:11px;height:11px;display:block}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="mark">F</div>
+    <div>
+      <h1>Friheim <span class="gold">— Midgard Pure</span></h1>
+      <div class="sub" data-i18n="tagline">Free Renewal, no pay-to-win. The launcher handles updates for you.</div>
+    </div>
+  </div>
+  <span class="badge"><span data-i18n="badge">LOCAL PATCH SERVER · TEST</span></span>
+</header>
+<main>
+  <section class="realms">
+    <div class="realm active">
+      <h3>Pure <span class="rate">Fixed rate</span></h3>
+      <p data-i18n="pureDesc">The classic experience, at a pace close to official. Rate set by Friheim.</p>
+    </div>
+    <div class="realm dim"><span class="soon" data-i18n="comingSoon">Coming soon</span>
+      <h3>Swift <span class="rate">Fixed rate</span></h3>
+      <p data-i18n="swiftDesc">Faster progress, same world.</p>
+    </div>
+    <div class="realm dim"><span class="soon" data-i18n="comingSoon">Coming soon</span>
+      <h3>Storm <span class="rate">Fixed rate</span></h3>
+      <p data-i18n="stormDesc">For players who want endgame without detours.</p>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <div id="status" data-i18n="checking">Checking for updates…</div>
+        <div id="detail" data-i18n="signedManifestDetail">Signed manifest, patches and client verified by hash.</div>
+      </div>
+    </div>
+    <div class="steps">
+      <span class="step" id="step-manifest"><span class="dot">1</span><span data-i18n="manifest">Manifest</span></span>
+      <span class="step" id="step-patches"><span class="dot">2</span><span data-i18n="patches">Patches</span></span>
+      <span class="step" id="step-data"><span class="dot">3</span><span data-i18n="clientData">Client + data</span></span>
+      <span class="step" id="step-ready"><span class="dot">4</span><span data-i18n="ready">Ready</span></span>
+    </div>
+    <div class="bar indet" id="bar"><i id="bar-fill"></i></div>
+    <div id="log"></div>
+  </section>
+
+  <section class="panel" id="notes">
+    <p style="margin:0 0 6px"><b>Midgard Pure</b> <span style="color:var(--fri-muted)" data-i18n="expectSuffix">— what to expect</span></p>
+    <p style="margin:0;color:var(--fri-muted);font-size:13.5px;line-height:1.6" data-i18n-html="expectHtml">One fixed rate set by Friheim — the same for everyone; you choose the server, never an XP slider. Auction House instead of alt-vending, a teleporter to cities and unlocked dungeon entrances, and shop credits earned by playing — never bought with power. Gentle anti-abuse, with warnings before any sanction.</p>
+  </section>
+
+  <section class="panel" id="settings">
+    <p data-i18n-html="settingsHtml"><b>Settings and repair.</b> You normally do not need to touch this: on opening, the launcher checks the patch server’s signed manifest, applies Friheim patches and downloads any missing client and data.</p>
+    <p data-i18n-html="officialDataHtml">Official game data is never hosted by Friheim — it is obtained from the official/archived source named in the manifest and verified by hash before installing.</p>
+    <p data-i18n-html="configHtml">Configuration: <code>rpatchur.yml</code> in the launcher data folder.</p>
+    <p>
+      <button class="ghost" onclick="repair()" data-i18n="repair">Repair / reinstall</button>
+      <button class="ghost" onclick="toggleLog()" data-i18n="showLog">Show log</button>
+    </p>
+  </section>
+
+  <div class="actions">
+    <button id="btn-play" onclick="external.invoke('play')" disabled><svg class="icon-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M8 5v14l11-7z"/></svg><span data-i18n="play">Play</span></button>
+    <button id="btn-retry" onclick="startFlow()" data-i18n="retry">Try again</button>
+    <button class="ghost" onclick="toggleSettings()" data-i18n="settings">Settings</button>
+    <button class="ghost" onclick="external.invoke('exit')" data-i18n="exit">Exit</button>
+  </div>
+</main>
+<script>
+  /* i18n: English is the source locale. Add locales as sibling objects
+     (e.g. STRINGS.pt) and select one here; no other code changes needed.
+     Static text uses data-i18n / data-i18n-html keys into this table. */
+  var STRINGS={en:{
+    tagline:'Free Renewal, no pay-to-win. The launcher handles updates for you.',
+    badge:'LOCAL PATCH SERVER \u00b7 TEST',
+    pureDesc:'The classic experience, at a pace close to official. Rate set by Friheim.',
+    comingSoon:'Coming soon',
+    swiftDesc:'Faster progress, same world.',
+    stormDesc:'For players who want endgame without detours.',
+    checking:'Checking for updates\u2026',
+    checkingDetail:'Contacting the patch server and validating the signed manifest.',
+    signedManifestDetail:'Signed manifest, patches and client verified by hash.',
+    manifest:'Manifest', patches:'Patches', clientData:'Client + data', ready:'Ready',
+    expectSuffix:'\u2014 what to expect',
+    expectTitle:'Midgard Pure \u2014 what to expect',
+    expectHtml:'One fixed rate set by Friheim \u2014 the same for everyone; you choose the server, never an XP slider. Auction House instead of alt-vending, a teleporter to cities and unlocked dungeon entrances, and shop credits earned by playing \u2014 never bought with power. Gentle anti-abuse, with warnings before any sanction.',
+    settingsHtml:'<b>Settings and repair.</b> You normally do not need to touch this: on opening, the launcher checks the patch server\u2019s signed manifest, applies Friheim patches and downloads any missing client and data.',
+    officialDataHtml:'Official game data is never hosted by Friheim \u2014 it is obtained from the official/archived source named in the manifest and verified by hash before installing.',
+    configHtml:'Configuration: <code>rpatchur.yml</code> in the launcher data folder.',
+    repair:'Repair / reinstall', showLog:'Show log',
+    play:'Play', retry:'Try again', settings:'Settings', exit:'Exit',
+    footerNote:'No pay-to-win \u00b7 open source',
+    variantLight:'Variant A \u00b7 Light background',
+    variantDark:'Variant B \u00b7 Dark background',
+    readyToPlay:'Ready to play.',
+    readyDetail:'Client and data verified. Good game, adventurer.',
+    somethingWrong:'Something went wrong.',
+    errorPrefix:'ERROR: ',
+    installedLog:'Client and data installed and verified.',
+    installFailed:'Could not install client/data: ',
+    preparing:'Preparing the game\u2026',
+    preparingDetail:'Patches applied. Checking the game client and data by hash.',
+    patchServerError:'Patch server unreachable or invalid manifest: ',
+    patchServerHint:' \u2014 make sure the friheim-patch-server container is running.',
+    downloadingPatches:'Downloading patches\u2026',
+    applyingPatches:'Applying patches\u2026',
+    filesOf:function(done,total){return done+' of '+total+' files'},
+    ofTotal:function(done,total){return done+' of '+total},
+    patchApplied:'Patch applied: ',
+    alreadyRunning:'An operation is already in progress.'
+  }};
+  var S=STRINGS.en;
+  function applyStrings(){
+    document.querySelectorAll('[data-i18n]').forEach(function(n){
+      var v=S[n.getAttribute('data-i18n')]; if(typeof v==='string')n.textContent=v;});
+    document.querySelectorAll('[data-i18n-html]').forEach(function(n){
+      var v=S[n.getAttribute('data-i18n-html')]; if(typeof v==='string')n.innerHTML=v;});
+  }
+  applyStrings();
+  var phase='idle'; /* idle|patching|downloading|ready|error */
+  function el(id){return document.getElementById(id)}
+  function logLine(t){var l=el('log');l.textContent+=t+"\n";l.scrollTop=l.scrollHeight}
+  function setStep(id,state){
+    var s=el(id);s.className='step'+(state?' '+state:'');
+    var dot=s.querySelector('.dot');
+    if(state==='done'){dot.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>';}
+    else{dot.textContent=state==='fail'?'!':dot.dataset.n||dot.textContent;}
+  }
+  ['step-manifest','step-patches','step-data','step-ready'].forEach(function(id,i){
+    el(id).querySelector('.dot').dataset.n=String(i+1)});
+  function setStatus(main,detail){
+    el('status').innerHTML=main;
+    if(detail!==undefined)el('detail').textContent=detail;
+  }
+  function setBar(pct){
+    var b=el('bar');
+    if(pct===null){b.className='bar indet';el('bar-fill').style.width='38%'}
+    else{b.className='bar';el('bar-fill').style.width=Math.max(0,Math.min(100,pct))+'%'}
+  }
+  function startFlow(){
+    if(phase==='patching'||phase==='downloading')return;
+    phase='patching';
+    el('btn-retry').style.display='none';
+    el('btn-play').disabled=true;
+    setStep('step-manifest','doing');setStep('step-patches','');
+    setStep('step-data','');setStep('step-ready','');
+    setBar(null);
+    setStatus(S.checking,S.checkingDetail);
+    external.invoke('start_update');
+  }
+  function repair(){ toggleSettings(true); startFlow(); }
+  function toggleSettings(forceClose){
+    var s=el('settings');
+    s.style.display=(forceClose||s.style.display==='block')?'none':'block';
+  }
+  function toggleLog(){
+    var l=el('log');
+    l.style.display=(l.style.display==='block')?'none':'block';
+  }
+  function fail(msg,stepId){
+    phase='error';
+    if(stepId)setStep(stepId,'fail');
+    setBar(0);
+    setStatus('<span class="err">'+S.somethingWrong+'</span>',msg);
+    el('btn-retry').style.display='block';
+    logLine(S.errorPrefix+msg);
+    el('log').style.display='block';
+  }
+  /* --- launcher callbacks (external.invoke bridge) --- */
+  function friheimStatus(s){
+    if(phase==='patching'||phase==='downloading')return;
+    var ready=s.dataExists&&s.clientExists;
+    el('btn-play').disabled=!ready;
+    if(ready&&phase!=='ready'){
+      phase='ready';
+      ['step-manifest','step-patches','step-data','step-ready']
+        .forEach(function(id){setStep(id,'done')});
+      setBar(100);
+      setStatus('<span class="ok">'+S.readyToPlay+'</span>',S.readyDetail);
+    }
+  }
+  function friheimError(m){fail(m)}
+  function friheimSetupProgress(line){
+    logLine(line);
+    var m=line.match(/(\d+(?:\.\d+)?)\s*%/);
+    if(m)setBar(parseFloat(m[1]));
+  }
+  function friheimSetupDone(ok,msg){
+    if(ok){
+      setStep('step-data','done');
+      logLine(S.installedLog);
+      phase='idle';
+      external.invoke('friheim_status');
+    }else{
+      fail(S.installFailed+msg,'step-data');
+    }
+  }
+  function patchingStatusReady(){
+    if(phase!=='patching'){external.invoke('friheim_status');return}
+    setStep('step-manifest','done');setStep('step-patches','done');
+    setStep('step-data','doing');
+    phase='downloading';
+    setBar(null);
+    setStatus(S.preparing,S.preparingDetail);
+    external.invoke('setup');
+  }
+  function patchingStatusError(m){
+    fail(S.patchServerError+m+S.patchServerHint,
+      phase==='patching'?'step-manifest':null);
+  }
+  function patchingStatusDownloading(done,total,bps){
+    setStep('step-manifest','done');setStep('step-patches','doing');
+    if(total>0)setBar(done*100/total);
+    setStatus(S.downloadingPatches,
+      S.filesOf(done,total)+(bps?' · '+Math.round(bps/1024)+' KiB/s':''));
+  }
+  function patchingStatusInstalling(done,total){
+    if(total>0)setBar(done*100/total);
+    setStatus(S.applyingPatches,S.ofTotal(done,total));
+  }
+  function patchingStatusPatchApplied(name){logLine(S.patchApplied+name)}
+  function notificationInProgress(){logLine(S.alreadyRunning)}
+  /* Automatic flow: opening the launcher is enough. No Setup button. */
+  window.addEventListener('load',function(){setTimeout(startFlow,250)});
+</script>
+</body>
+</html>

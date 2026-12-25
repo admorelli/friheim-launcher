@@ -1,9 +1,11 @@
 # Friheim — Midgard Pure launcher configuration (example).
 # Copy this file next to the launcher binary as rpatchur.yml and adjust paths.
 #
-# Setup button: downloads the pinned, archived iRO game data with the
-# friheim-fetch-data tool (see game-data-manifest.toml in the launcher repo).
-# Play button: starts the Friheim Rust client inside the game-data folder.
+# Automatic flow (no Setup button): opening the launcher checks for
+# updates and runs the friheim-fetch-data tool, which downloads the
+# pinned, archived iRO game data (see game-data-manifest.toml in the
+# launcher repo). Play is the primary button: it starts the Friheim
+# Rust client inside the game-data folder once updates are ready.
 # Note: the rpatchur GUI needs WebKitGTK 4.0; on systems without it, run
 # friheim-fetch-data directly from a terminal instead.
 
