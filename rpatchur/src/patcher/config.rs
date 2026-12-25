@@ -46,9 +46,15 @@ pub struct WebConfiguration {
     /// production; loopback HTTP only for local test stacks.
     #[serde(default)]
     pub api_url: Option<String>,
+    /// Global account API (Allan, 2026-12-25): one sign-in for every
+    /// realm; the realm is chosen after sign-in, before the game
+    /// ticket. Defaults to the Pure realm's api_url, then api_url.
+    #[serde(default)]
+    pub global_api_url: Option<String>,
     /// Friheim realms selectable in the single launcher (Pure/Swift/
-    /// Storm). One launcher, one client; accounts, characters and
-    /// rates are isolated per realm. Empty falls back to api_url.
+    /// Storm). One launcher, one client, one global account;
+    /// characters, economy and rates are isolated per realm. Empty
+    /// falls back to api_url.
     #[serde(default)]
     pub realms: Vec<RealmConfiguration>,
     /// Signed launcher release manifest for self-update. HTTPS in

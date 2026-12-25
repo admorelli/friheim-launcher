@@ -16,15 +16,19 @@ use serde::{Deserialize, Serialize};
 
 const SESSION_FILE: &str = ".friheim-session.json";
 
-/// Session file per realm: accounts are isolated per realm, so a
-/// Pure session must never be presented to the Swift/Storm API.
-fn session_file(realm: &str) -> PathBuf {
-    let safe: String = realm.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
-    if safe.is_empty() || safe == "pure" {
-        PathBuf::from(SESSION_FILE)
-    } else {
-        PathBuf::from(format!(".friheim-session-{safe}.json"))
-    }
+/// One global session for every realm (Allan, 2026-12-25): sign in
+/// once, then pick Pure/Swift/Storm before Play mints the ticket.
+/// The old per-realm session files are legacy; the Pure file was
+/// already the global one, so existing sign-ins carry over.
+fn session_file() -> PathBuf {
+    PathBuf::from(SESSION_FILE)
+}
+
+fn legacy_session_files() -> Vec<PathBuf> {
+    ["swift", "storm"]
+        .iter()
+        .map(|realm| PathBuf::from(format!(".friheim-session-{realm}.json")))
+        .collect()
 }
 const COOKIE_NAME: &str = "friheim_panel";
 
@@ -49,28 +53,27 @@ pub fn validate_api_url(raw: &str) -> Result<String> {
     Ok(raw.trim().trim_end_matches('/').to_string())
 }
 
-fn session_path(realm: &str) -> PathBuf {
-    session_file(realm)
-}
-
-pub fn load_session(realm: &str) -> Option<LauncherSession> {
-    let text = fs::read_to_string(session_path(realm)).ok()?;
+pub fn load_session() -> Option<LauncherSession> {
+    let text = fs::read_to_string(session_file()).ok()?;
     serde_json::from_str(&text).ok()
 }
 
-pub fn save_session(realm: &str, session: &LauncherSession) -> Result<()> {
+pub fn save_session(session: &LauncherSession) -> Result<()> {
     let text = serde_json::to_string(session)?;
-    fs::write(session_path(realm), text).context("Could not store the launcher session")?;
+    fs::write(session_file(), text).context("Could not store the launcher session")?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(session_path(realm), fs::Permissions::from_mode(0o600))?;
+        fs::set_permissions(session_file(), fs::Permissions::from_mode(0o600))?;
     }
     Ok(())
 }
 
-pub fn clear_session(realm: &str) {
-    let _ = fs::remove_file(session_path(realm));
+pub fn clear_session() {
+    let _ = fs::remove_file(session_file());
+    for legacy in legacy_session_files() {
+        let _ = fs::remove_file(legacy);
+    }
 }
 
 pub fn parse_session_cookie(set_cookie: &str) -> Option<String> {
@@ -92,7 +95,7 @@ fn client() -> Result<reqwest::Client> {
         .context("Could not build the Friheim API client")
 }
 
-pub async fn login(realm: &str, api_url: &str, username: &str, password: &str) -> Result<LauncherSession> {
+pub async fn login(api_url: &str, username: &str, password: &str) -> Result<LauncherSession> {
     let base = validate_api_url(api_url)?;
     let response = client()?
         .post(format!("{base}/api/auth/login"))
@@ -123,12 +126,12 @@ pub async fn login(realm: &str, api_url: &str, username: &str, password: &str) -
         .unwrap_or(username)
         .to_string();
     let session = LauncherSession { username, token };
-    save_session(realm, &session)?;
+    save_session(&session)?;
     Ok(session)
 }
 
-pub async fn current_account(realm: &str, api_url: &str) -> Option<LauncherSession> {
-    let session = load_session(realm)?;
+pub async fn current_account(api_url: &str) -> Option<LauncherSession> {
+    let session = load_session()?;
     let base = validate_api_url(api_url).ok()?;
     let response = client()
         .ok()?
@@ -140,13 +143,13 @@ pub async fn current_account(realm: &str, api_url: &str) -> Option<LauncherSessi
     if response.status().is_success() {
         Some(session)
     } else {
-        clear_session(realm);
+        clear_session();
         None
     }
 }
 
-pub async fn logout(realm: &str, api_url: &str) {
-    if let Some(session) = load_session(realm) {
+pub async fn logout(api_url: &str) {
+    if let Some(session) = load_session() {
         if let Ok(base) = validate_api_url(api_url) {
             if let Ok(client) = client() {
                 let _ = client
@@ -161,21 +164,22 @@ pub async fn logout(realm: &str, api_url: &str) {
             }
         }
     }
-    clear_session(realm);
+    clear_session();
 }
 
-/// Panel data for the launcher Panel view. The session token stays
-/// in Rust; only the API JSON (characters, allowance) reaches the
-/// page. The Auction House is not built yet, so the page renders
+/// Panel data for the launcher Panel view, from the global account
+/// API with characters for the selected realm. The session token
+/// stays in Rust; only the API JSON reaches the page. The Auction House is not built yet, so the page renders
 /// its honest placeholder instead of fake listings.
 pub async fn panel_data(realm: &str, api_url: &str) -> Result<serde_json::Value> {
     let base = validate_api_url(api_url)?;
-    let session = load_session(realm).ok_or_else(|| anyhow!("Not signed in"))?;
+    let session = load_session().ok_or_else(|| anyhow!("Not signed in"))?;
     let client = client()?;
     let mut out = serde_json::json!({});
+    let characters_path = format!("/api/me/characters?realm={realm}");
     for (key, path) in [
         ("me", "/api/me"),
-        ("characters", "/api/me/characters"),
+        ("characters", characters_path.as_str()),
         ("credits", "/api/me/credits"),
     ] {
         let response = client
@@ -272,6 +276,12 @@ mod tests {
     }
 
     #[test]
+    fn one_global_session_file_for_every_realm() {
+        assert_eq!(session_file(), PathBuf::from(".friheim-session.json"));
+        assert_eq!(legacy_session_files().len(), 2);
+    }
+
+    #[test]
     fn parses_only_the_panel_session_cookie() {
         assert_eq!(
             parse_session_cookie("friheim_panel=abcdefghijklmnopqrstuvwxyz; Path=/; HttpOnly"),
@@ -282,13 +292,17 @@ mod tests {
     }
 }
 
+/// Ticket for the selected realm, minted by the global account API
+/// inside that realm's database only.
 pub async fn game_ticket(realm: &str, api_url: &str) -> Result<(String, String)> {
-    let session = load_session(realm).ok_or_else(|| anyhow!("Sign in first"))?;
+    let session = load_session().ok_or_else(|| anyhow!("Sign in first"))?;
     let base = validate_api_url(api_url)?;
     let response = client()?
         .post(format!("{base}/api/auth/game-ticket"))
         .header("X-Friheim-Panel", "1")
+        .header(reqwest::header::CONTENT_TYPE, "application/json")
         .header(reqwest::header::COOKIE, format!("{COOKIE_NAME}={}", session.token))
+        .body(serde_json::json!({ "realm": realm }).to_string())
         .send()
         .await
         .context("Account service unavailable")?;

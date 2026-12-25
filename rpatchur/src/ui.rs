@@ -422,7 +422,8 @@ fn handle_play(ctx: &UiContext) {
     // two-minute single-use ticket; the client never sees a password.
     let ctx = ctx.clone();
     let realm = selected_realm(&ctx);
-    let api_url = realm.api_url.clone();
+    // Global account API mints the ticket for the selected realm.
+    let api_url = global_api_url(&ctx);
     thread::spawn(move || {
         let runtime = match tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -818,6 +819,30 @@ fn selected_realm(ctx: &UiContext) -> crate::patcher::config::RealmConfiguration
         .unwrap_or_else(|| realms[0].clone())
 }
 
+/// Global account API base URL: explicit config first, then the
+/// Pure realm's API (the global instance), then web.api_url.
+/// Sign-in, panel, news and ticket minting all go here; realm APIs
+/// serve status/news only and refuse auth.
+fn global_api_url(ctx: &UiContext) -> String {
+    let configured = {
+        let data = ctx.data.lock().unwrap();
+        data.patcher_config.web.global_api_url.clone()
+    };
+    if let Some(url) = configured.filter(|u| !u.trim().is_empty()) {
+        return url;
+    }
+    let realms = realm_list(ctx);
+    if let Some(pure) = realms.iter().find(|r| r.id == "pure") {
+        return pure.api_url.clone();
+    }
+    let data = ctx.data.lock().unwrap();
+    data.patcher_config
+        .web
+        .api_url
+        .clone()
+        .unwrap_or_else(|| realms[0].api_url.clone())
+}
+
 fn handle_realm_select(ctx: &UiContext, parameters: Value) {
     let wanted = parameters["realm"].as_str().unwrap_or_default().to_string();
     if realm_list(ctx).iter().any(|r| r.id == wanted) {
@@ -845,8 +870,7 @@ fn handle_auth_login(ctx: &UiContext, parameters: Value) {
         }
     };
     let ctx = ctx.clone();
-    let realm = selected_realm(&ctx);
-    let api_url = realm.api_url.clone();
+    let api_url = global_api_url(&ctx);
     thread::spawn(move || {
         let runtime = match tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -858,12 +882,12 @@ fn handle_auth_login(ctx: &UiContext, parameters: Value) {
                 return;
             }
         };
-        match runtime.block_on(auth::login(&realm.id, &api_url, &params.username, &params.password)) {
+        match runtime.block_on(auth::login(&api_url, &params.username, &params.password)) {
             Ok(session) => send_auth(&ctx, Some(&session.username), None),
             Err(_) => send_auth(
                 &ctx,
                 None,
-                Some("Sign-in failed. Check your username and password, or try again later."),
+                Some("Sign-in failed. One Friheim account works on every server - check your username and password."),
             ),
         }
     });
@@ -871,15 +895,14 @@ fn handle_auth_login(ctx: &UiContext, parameters: Value) {
 
 fn handle_auth_status(ctx: &UiContext) {
     let ctx = ctx.clone();
-    let realm = selected_realm(&ctx);
-    let api_url = realm.api_url.clone();
+    let api_url = global_api_url(&ctx);
     thread::spawn(move || {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build();
         let session = runtime
             .ok()
-            .and_then(|runtime| runtime.block_on(auth::current_account(&realm.id, &api_url)));
+            .and_then(|runtime| runtime.block_on(auth::current_account(&api_url)));
         send_auth(
             &ctx,
             session.as_ref().map(|session| session.username.as_str()),
@@ -890,16 +913,15 @@ fn handle_auth_status(ctx: &UiContext) {
 
 fn handle_auth_logout(ctx: &UiContext) {
     let ctx = ctx.clone();
-    let realm = selected_realm(&ctx);
-    let api_url = realm.api_url.clone();
+    let api_url = global_api_url(&ctx);
     thread::spawn(move || {
         if let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
         {
-            runtime.block_on(auth::logout(&realm.id, &api_url));
+            runtime.block_on(auth::logout(&api_url));
         } else {
-            auth::clear_session(&realm.id);
+            auth::clear_session();
         }
         send_auth(&ctx, None, None);
     });
@@ -908,7 +930,7 @@ fn handle_auth_logout(ctx: &UiContext) {
 fn handle_panel_data(ctx: &UiContext) {
     let ctx = ctx.clone();
     let realm = selected_realm(&ctx);
-    let api_url = realm.api_url.clone();
+    let api_url = global_api_url(&ctx);
     thread::spawn(move || {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -923,13 +945,12 @@ fn handle_panel_data(ctx: &UiContext) {
     });
 }
 
-/// News/devlog from the selected realm's public API. Offline or a
+/// News/devlog from the global account API. Offline or a
 /// dead API yields an honest error payload; the page says so and
 /// Play/update state is untouched.
 fn handle_news_data(ctx: &UiContext) {
     let ctx = ctx.clone();
-    let realm = selected_realm(&ctx);
-    let api_url = realm.api_url.clone();
+    let api_url = global_api_url(&ctx);
     thread::spawn(move || {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
