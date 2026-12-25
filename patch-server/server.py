@@ -11,6 +11,17 @@ private key is never in the image, the volume or git.
 import http.server, os, socketserver, sys
 from urllib.parse import unquote, urlparse
 
+# i18n: English is the source locale. Add locales as sibling dicts and
+# select one here; HTTP error pages come from the stdlib (English).
+MESSAGES = {
+    "en": {
+        "health": "ok\n",
+        "log_prefix": "patch-server",
+        "serving": "friheim patch server serving {root} on :{port}\n",
+    },
+}
+STRINGS = MESSAGES["en"]
+
 ROOT = os.environ.get("FRIHEIM_PATCH_ROOT", "/srv/friheim")
 PORT = int(os.environ.get("FRIHEIM_PATCH_PORT", "8080"))
 
@@ -18,10 +29,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=ROOT, **kw)
     def log_message(self, fmt, *args):
-        sys.stderr.write("patch-server %s - %s\n" % (self.address_string(), fmt % args))
+        sys.stderr.write("%s %s - %s\n" % (STRINGS["log_prefix"], self.address_string(), fmt % args))
     def do_GET(self):
         if urlparse(self.path).path == "/healthz":
-            body = b"ok\n"
+            body = STRINGS["health"].encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/plain")
             self.send_header("Content-Length", str(len(body)))
@@ -65,5 +76,5 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 if __name__ == "__main__":
     socketserver.ThreadingTCPServer.allow_reuse_address = True
     with socketserver.ThreadingTCPServer(("0.0.0.0", PORT), Handler) as httpd:
-        sys.stderr.write(f"friheim patch server serving {ROOT} on :{PORT}\n")
+        sys.stderr.write(STRINGS["serving"].format(root=ROOT, port=PORT))
         httpd.serve_forever()
