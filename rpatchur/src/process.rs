@@ -1,5 +1,7 @@
 use anyhow::Result;
 use std::path::{Path, PathBuf};
+#[cfg(not(windows))]
+use std::process::{Child, ExitStatus};
 
 /// Directory containing an executable, when the configured path has one.
 /// The game client loads its data (data.grf, System/, ...) relative to
@@ -10,6 +12,48 @@ pub fn executable_dir(exe_path: &str) -> Option<PathBuf> {
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .map(Path::to_path_buf)
+}
+
+/// A started child process the launcher can wait for.
+///
+/// On Unix this owns the `Child`, so Play can hide the launcher, wait
+/// for the game to close and then restore the launcher window. The
+/// Windows elevation path (`ShellExecuteExW`) does not currently hand
+/// back a waitable handle, so `wait` returns `None` there and the
+/// launcher stays visible instead of hiding with no way back.
+pub struct SpawnedProcess {
+    #[cfg(not(windows))]
+    child: Child,
+    pid: Option<u32>,
+}
+
+impl SpawnedProcess {
+    pub fn pid(&self) -> Option<u32> {
+        self.pid
+    }
+
+    #[cfg(not(windows))]
+    pub fn wait(mut self) -> Result<Option<ExitStatus>> {
+        Ok(Some(self.child.wait()?))
+    }
+
+    #[cfg(windows)]
+    pub fn wait(self) -> Result<Option<()>> {
+        Ok(None)
+    }
+}
+
+/// Removes the recorded game PID, but only if it still names `pid`.
+/// Launcher self-update uses that file to defer updates while the
+/// game is running; a stale file must not block it forever.
+pub fn clear_game_pid(pid: Option<u32>) {
+    let Some(pid) = pid else { return };
+    let recorded = std::fs::read_to_string(".friheim-game.pid")
+        .ok()
+        .and_then(|text| text.trim().parse::<u32>().ok());
+    if recorded == Some(pid) {
+        let _ = std::fs::remove_file(".friheim-game.pid");
+    }
 }
 
 /// Starts an executable file in a cross-platform way.
@@ -35,11 +79,47 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<str>,
 {
+    Ok(spawn_executable_in(exe_path, exe_arguments, working_directory)?.is_some())
+}
+
+/// Starts an executable and returns the child so the caller can wait
+/// for it to exit. `Ok(None)` means the OS reported it did not start.
+#[cfg(windows)]
+pub fn spawn_executable_in<I, S>(
+    exe_path: &str,
+    exe_arguments: I,
+    working_directory: Option<&Path>,
+) -> Result<Option<SpawnedProcess>>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
     // Fold parameter list into a String
     let exe_parameter = exe_arguments
         .into_iter()
         .fold(String::new(), |a: String, b| a + " " + b.as_ref() + "");
-    windows::win32_spawn_process_runas(exe_path, &exe_parameter, working_directory)
+    let started =
+        windows::win32_spawn_process_runas(exe_path, &exe_parameter, working_directory)?;
+    Ok(started.then_some(SpawnedProcess { pid: None }))
+}
+
+/// Windows: environment is inherited, so set it on this process
+/// before spawning (realm login server only, never credentials).
+#[cfg(windows)]
+pub fn spawn_executable_in_env<I, S>(
+    exe_path: &str,
+    exe_arguments: I,
+    working_directory: Option<&Path>,
+    envs: &[(&str, &str)],
+) -> Result<Option<SpawnedProcess>>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    for (key, value) in envs {
+        std::env::set_var(key, value);
+    }
+    spawn_executable_in(exe_path, exe_arguments, working_directory)
 }
 
 /// Starts an executable file in a cross-platform way.
@@ -65,18 +145,71 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<str>,
 {
+    Ok(spawn_executable_in(exe_path, exe_arguments, working_directory)?.is_some())
+}
+
+/// Starts an executable and returns the child so the caller can wait
+/// for it to exit. Play uses this to hide the launcher while the game
+/// runs and restore it when the game closes.
+#[cfg(not(windows))]
+pub fn spawn_executable_in<I, S>(
+    exe_path: &str,
+    exe_arguments: I,
+    working_directory: Option<&Path>,
+) -> Result<Option<SpawnedProcess>>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    spawn_executable_in_env(exe_path, exe_arguments, working_directory, &[])
+}
+
+/// Like spawn_executable_in, with extra environment for the child
+/// (Friheim: RUSTNAROK_CLIENT_SERVER selects the realm login server
+/// in the single shared client; never credentials).
+#[cfg(not(windows))]
+pub fn spawn_executable_in_env<I, S>(
+    exe_path: &str,
+    exe_arguments: I,
+    working_directory: Option<&Path>,
+    envs: &[(&str, &str)],
+) -> Result<Option<SpawnedProcess>>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
     use std::process::Command;
 
     let exe_arguments: Vec<String> = exe_arguments
         .into_iter()
         .map(|e| e.as_ref().into())
         .collect();
-    let mut command = Command::new(exe_path);
+    // Resolve a relative executable before changing directory: on Unix,
+    // Command resolves it against the child's working directory, so
+    // "game-data/rustnarok-client" + current_dir("game-data") would look
+    // for "game-data/game-data/rustnarok-client" and fail with ENOENT.
+    let exe_path = std::fs::canonicalize(exe_path)
+        .unwrap_or_else(|_| PathBuf::from(exe_path));
+    let mut command = Command::new(&exe_path);
     command.args(exe_arguments);
+    for (key, value) in envs {
+        command.env(key, value);
+    }
     if let Some(directory) = working_directory {
         command.current_dir(directory);
     }
-    command.spawn().map(|_| Ok(true))?
+    let child = command.spawn()?;
+    let pid = child.id();
+    // Record the game PID so launcher self-update never runs while the
+    // game client is alive. Stale files are ignored by the updater,
+    // and the waiter clears the file when the game exits.
+    if exe_path.to_string_lossy().contains("rustnarok-client") {
+        let _ = std::fs::write(".friheim-game.pid", format!("{pid}\n"));
+    }
+    Ok(Some(SpawnedProcess {
+        child,
+        pid: Some(pid),
+    }))
 }
 
 // Note: Taken from the rustup project
@@ -198,5 +331,66 @@ mod tests {
             std::fs::canonicalize(&directory).unwrap()
         );
         std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn relative_executable_resolves_before_working_directory_change() {
+        // Regression: Play used "game-data/rustnarok-client" with
+        // current_dir("game-data"), which resolved to
+        // "game-data/game-data/rustnarok-client" (ENOENT) even though the
+        // client was present and hash-verified.
+        let root = std::env::temp_dir().join(format!(
+            "friheim-relative-exe-test-{}",
+            std::process::id()
+        ));
+        let game_data = root.join("game-data");
+        std::fs::create_dir_all(&game_data).unwrap();
+        let script = game_data.join("rustnarok-client");
+        std::fs::write(&script, "#!/bin/sh\npwd > cwd.txt\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let previous = std::env::current_dir().unwrap();
+        std::env::set_current_dir(&root).unwrap();
+        let result = start_executable_in(
+            "game-data/rustnarok-client",
+            Vec::<String>::new(),
+            Some(Path::new("game-data")),
+        );
+        std::env::set_current_dir(previous).unwrap();
+        assert!(result.unwrap());
+        let output = game_data.join("cwd.txt");
+        for _ in 0..100 {
+            if output.exists() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let cwd = std::fs::read_to_string(&output).unwrap();
+        assert_eq!(
+            std::fs::canonicalize(cwd.trim()).unwrap(),
+            std::fs::canonicalize(&game_data).unwrap()
+        );
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn spawned_process_can_be_waited_for() {
+        // Simulated game client: exits on its own; the launcher waiter
+        // must observe the exit instead of the launcher closing first.
+        let process = spawn_executable_in(
+            "/bin/sh",
+            ["-c", "exit 7"],
+            None,
+        )
+        .unwrap()
+        .expect("simulated client should start");
+        assert!(process.pid().is_some());
+        let status = process.wait().unwrap().expect("unix wait status");
+        assert_eq!(status.code(), Some(7));
     }
 }
