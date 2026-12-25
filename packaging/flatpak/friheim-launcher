@@ -13,5 +13,9 @@ elif grep -q "example.invalid" "$DATA_DIR/rpatchur.yml"; then
   cp "$DATA_DIR/rpatchur.yml" "$DATA_DIR/rpatchur.yml.bak-example-invalid"
   cp /app/share/friheim/rpatchur.yml "$DATA_DIR/rpatchur.yml"
 fi
+if ! grep -q "api_url:" "$DATA_DIR/rpatchur.yml"; then
+  cp "$DATA_DIR/rpatchur.yml" "$DATA_DIR/rpatchur.yml.bak-before-auth"
+  sed -i "/^web:/a\\  api_url: http://127.0.0.1:18773" "$DATA_DIR/rpatchur.yml"
+fi
 cd "$DATA_DIR"
 exec /app/bin/rpatchur "$@"

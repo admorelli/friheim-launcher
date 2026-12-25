@@ -5,6 +5,7 @@ use std::process::{Command, Stdio};
 use std::thread;
 use std::sync::{Arc, Mutex};
 
+use crate::auth;
 use crate::messages;
 use crate::patcher::{get_patcher_name, PatcherCommand, PatcherConfiguration};
 use crate::process::{executable_dir, start_executable, start_executable_in};
@@ -159,10 +160,18 @@ pub fn run_ui(
             config.web.index_url.clone(),
         )
     };
+    // The Friheim page needs room for realms, status, account and a
+    // permanently visible Play footer. Older configs asked for
+    // 780x580 and hid Play below the fold; clamp up and always allow
+    // resizing so the native close button remains the only close.
+    let width = width.max(780);
+    let height = height.max(640);
+    let _ = resizable;
     let window = WindowBuilder::new()
         .with_title(title)
         .with_inner_size(LogicalSize::new(width as f64, height as f64))
-        .with_resizable(resizable)
+        .with_min_inner_size(LogicalSize::new(680.0, 560.0))
+        .with_resizable(true)
         .build(&event_loop)
         .context("Failed to build the launcher window")?;
 
@@ -236,6 +245,8 @@ pub fn run_ui(
 fn handle_ipc(ctx: &UiContext, arg: &str) {
     match arg {
         "friheim_status" => send_friheim_status(ctx),
+        "auth_status" => handle_auth_status(ctx),
+        "auth_logout" => handle_auth_logout(ctx),
         "play" => handle_play(ctx),
         "setup" => handle_setup(ctx),
         "exit" => handle_exit(ctx),
@@ -277,15 +288,61 @@ fn friheim_error(ctx: &UiContext, msg: &str) {
 ///
 /// This function can create elevated processes on Windows with UAC activated.
 fn handle_play(ctx: &UiContext) {
-    let client_arguments = ctx
-        .data
-        .lock()
-        .unwrap()
-        .patcher_config
-        .play
-        .arguments
-        .clone();
-    start_game_client(ctx, &client_arguments);
+    // Friheim: Play requires launcher sign-in. The API issues a
+    // two-minute single-use ticket; the client never sees a password.
+    let ctx = ctx.clone();
+    let api_url = api_url(&ctx);
+    thread::spawn(move || {
+        let runtime = match tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        {
+            Ok(runtime) => runtime,
+            Err(_) => {
+                friheim_error(&ctx, "Account service unavailable.");
+                return;
+            }
+        };
+        match runtime.block_on(auth::game_ticket(&api_url)) {
+            Ok((username, ticket)) => {
+                let client_exe = ctx
+                    .data
+                    .lock()
+                    .unwrap()
+                    .patcher_config
+                    .play
+                    .path
+                    .clone();
+                let ticket_path = executable_dir(&client_exe)
+                    .unwrap_or_else(|| PathBuf::from("."))
+                    .join(".friheim-ticket");
+                if let Err(error) = write_ticket_file(&ticket_path, &username, &ticket) {
+                    friheim_error(&ctx, &format!("Could not prepare game sign-in: {error}"));
+                    return;
+                }
+                let client_arguments = ctx
+                    .data
+                    .lock()
+                    .unwrap()
+                    .patcher_config
+                    .play
+                    .arguments
+                    .clone();
+                start_game_client(&ctx, &client_arguments);
+            }
+            Err(error) => friheim_error(&ctx, &error.to_string()),
+        }
+    });
+}
+
+fn write_ticket_file(path: &Path, username: &str, ticket: &str) -> Result<()> {
+    fs::write(path, format!("{username}\n{ticket}\n"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
+    }
+    Ok(())
 }
 
 /// Opens the configured 'Setup' software with the configured arguments.
@@ -472,7 +529,7 @@ fn handle_json_request(ctx: &UiContext, request: &str) {
             if let Some(function_name) = function_name {
                 let function_params = json_req["parameters"].clone();
                 match function_name {
-                    "login" => handle_login(ctx, function_params),
+                    "auth_login" => handle_auth_login(ctx, function_params),
                     "open_url" => handle_open_url(function_params),
                     _ => {
                         log::error!("Unknown function '{}'", function_name);
@@ -483,38 +540,98 @@ fn handle_json_request(ctx: &UiContext, request: &str) {
     }
 }
 
-/// Parameters expected for the login function
+/// Parameters expected for launcher account sign-in. The password is
+/// used once against the Friheim API and never stored, logged, or
+/// passed to the game client as an argument/environment variable.
 #[derive(Deserialize)]
-struct LoginParameters {
-    login: String,
+struct AuthLoginParameters {
+    username: String,
     password: String,
 }
 
-/// Launches the game client with the given credentials
-fn handle_login(ctx: &UiContext, parameters: Value) {
-    let result: serde_json::Result<LoginParameters> = serde_json::from_value(parameters);
-    match result {
-        Err(e) => log::error!("Invalid arguments given for 'login': {}", e),
-        Ok(login_params) => {
-            // Push credentials to the list of arguments first
-            let mut play_arguments: Vec<String> = vec![
-                format!("-t:{}", login_params.password),
-                login_params.login,
-                "server".to_string(),
-            ];
-            play_arguments.extend(
-                ctx.data
-                    .lock()
-                    .unwrap()
-                    .patcher_config
-                    .play
-                    .arguments
-                    .iter()
-                    .cloned(),
-            );
-            start_game_client(ctx, &play_arguments);
+fn api_url(ctx: &UiContext) -> String {
+    ctx.data
+        .lock()
+        .unwrap()
+        .patcher_config
+        .web
+        .api_url
+        .clone()
+        .unwrap_or_else(|| "http://127.0.0.1:18773".to_string())
+}
+
+fn send_auth(ctx: &UiContext, username: Option<&str>, error: Option<&str>) {
+    let payload = serde_json::json!({
+        "username": username,
+        "error": error,
+    });
+    ctx.eval(&format!("friheimAuth({})", payload));
+}
+
+fn handle_auth_login(ctx: &UiContext, parameters: Value) {
+    let params: AuthLoginParameters = match serde_json::from_value(parameters) {
+        Ok(params) => params,
+        Err(_) => {
+            send_auth(ctx, None, Some("Sign-in failed."));
+            return;
         }
-    }
+    };
+    let ctx = ctx.clone();
+    let api_url = api_url(&ctx);
+    thread::spawn(move || {
+        let runtime = match tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        {
+            Ok(runtime) => runtime,
+            Err(_) => {
+                send_auth(&ctx, None, Some("Account service unavailable."));
+                return;
+            }
+        };
+        match runtime.block_on(auth::login(&api_url, &params.username, &params.password)) {
+            Ok(session) => send_auth(&ctx, Some(&session.username), None),
+            Err(_) => send_auth(
+                &ctx,
+                None,
+                Some("Sign-in failed. Check your username and password, or try again later."),
+            ),
+        }
+    });
+}
+
+fn handle_auth_status(ctx: &UiContext) {
+    let ctx = ctx.clone();
+    let api_url = api_url(&ctx);
+    thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build();
+        let session = runtime
+            .ok()
+            .and_then(|runtime| runtime.block_on(auth::current_account(&api_url)));
+        send_auth(
+            &ctx,
+            session.as_ref().map(|session| session.username.as_str()),
+            None,
+        );
+    });
+}
+
+fn handle_auth_logout(ctx: &UiContext) {
+    let ctx = ctx.clone();
+    let api_url = api_url(&ctx);
+    thread::spawn(move || {
+        if let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        {
+            runtime.block_on(auth::logout(&api_url));
+        } else {
+            auth::clear_session();
+        }
+        send_auth(&ctx, None, None);
+    });
 }
 
 /// Parameters expected for the open_url function

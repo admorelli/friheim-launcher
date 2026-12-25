@@ -24,7 +24,7 @@
       radial-gradient(900px 480px at 85% -10%,#14532d55,transparent 60%),
       radial-gradient(800px 520px at -10% 110%,#0f766e44,transparent 60%),
       linear-gradient(160deg,var(--fri-navy-900) 0%,var(--fri-navy-800) 55%,#0d3b3e 100%);
-    display:flex;flex-direction:column;overflow:hidden}
+    display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
   header{padding:20px 34px 4px;display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
   .brand{display:flex;align-items:center;gap:14px}
   .mark{width:46px;height:46px;border-radius:13px;flex:none;display:grid;place-items:center;
@@ -36,7 +36,7 @@
   .badge{background:#134e4a99;color:var(--fri-teal-300);border:1px solid #2dd4bf55;
     border-radius:999px;padding:5px 12px;font-size:11px;font-weight:700;
     letter-spacing:.8px;white-space:nowrap;margin-top:6px}
-  main{padding:12px 34px 18px;display:flex;flex-direction:column;gap:14px;flex:1;min-height:0}
+  main{padding:10px 34px 14px;display:flex;flex-direction:column;gap:12px;min-height:0;overflow-y:auto;scrollbar-gutter:stable}
   .realms{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
   .realm{background:var(--fri-card);border:1px solid var(--fri-line);
     border-radius:var(--fri-radius);padding:12px 14px;position:relative}
@@ -71,10 +71,22 @@
     transition:width .35s ease}
   .bar.indet>i{width:38%;animation:slide 1.15s ease-in-out infinite alternate}
   @keyframes slide{from{margin-left:0}to{margin-left:62%}}
-  .actions{display:flex;align-items:center;gap:12px;margin-top:auto}
+  .actions{display:flex;align-items:center;gap:12px;padding:10px 34px 10px;background:linear-gradient(180deg,transparent,#06121f66);border-top:1px solid var(--fri-line)}
+  .play-wrap{flex:1;min-width:0}
+  #play-reason{color:var(--fri-muted);font-size:12px;margin-top:6px;text-align:center;min-height:16px}
+  .account{display:flex;align-items:center;gap:10px;justify-content:space-between}
+  .account-copy{min-width:0}.account-copy b{display:block}.account-copy span{color:var(--fri-muted);font-size:12.5px}
+  .auth-form{display:none;grid-template-columns:1fr 1fr auto;gap:10px;margin-top:12px}
+  .auth-form.open{display:grid}
+  .auth-form label{font-size:12px;color:var(--fri-muted);display:grid;gap:5px}
+  .auth-form input{font:inherit;color:var(--fri-text);background:#06121f99;border:1px solid var(--fri-line);border-radius:10px;padding:11px 12px;min-width:0}
+  .auth-form input:focus,button:focus-visible{outline:3px solid #2dd4bf88;outline-offset:2px}
+  .auth-note{color:var(--fri-muted);font-size:12px;line-height:1.5;margin:10px 0 0}
+  @media (max-height:640px){header{padding-top:12px}.mark{width:38px;height:38px}h1{font-size:24px}.sub{display:none}#notes{display:none}.realm p{display:none}.panel{padding:12px 14px}.actions{padding-top:8px;padding-bottom:10px}#btn-play{padding:13px 22px}}
+  @media (max-width:680px){header,main,.actions{padding-left:18px;padding-right:18px}.badge{display:none}.realms{grid-template-columns:1fr}.realm.dim{display:none}.auth-form{grid-template-columns:1fr}.actions{align-items:stretch}.ghost{padding-left:12px;padding-right:12px}}
   button{font-family:inherit;border:0;border-radius:12px;cursor:pointer;font-weight:700}
   button:disabled{opacity:.35;cursor:not-allowed}
-  #btn-play{flex:1;padding:17px 28px;font-size:19px;letter-spacing:.4px;color:var(--fri-gold-ink);
+  #btn-play{width:100%;padding:14px 28px;font-size:19px;letter-spacing:.4px;color:var(--fri-gold-ink);
     background:linear-gradient(180deg,var(--fri-gold-300),var(--fri-gold-400));
     box-shadow:0 8px 26px #e3b34133}
   #btn-play:not(:disabled):hover{filter:brightness(1.06)}
@@ -143,9 +155,23 @@
     <div id="log"></div>
   </section>
 
+  <section class="panel" id="account-panel" aria-labelledby="account-title">
+    <div class="account">
+      <div class="account-copy"><b id="account-title" data-i18n="account">Account</b><span id="account-status" data-i18n="signedOut">Not signed in. Sign in here first; Play uses a one-time ticket and the client never asks for your password.</span></div>
+      <button class="ghost" id="btn-auth-toggle" type="button" onclick="toggleAuth()" data-i18n="signIn">Sign in</button>
+      <button class="ghost" id="btn-auth-logout" type="button" onclick="authLogout()" style="display:none" data-i18n="signOut">Sign out</button>
+    </div>
+    <form class="auth-form" id="auth-form" autocomplete="on" onsubmit="return authLogin(event)">
+      <label><span data-i18n="username">Username</span><input id="auth-username" name="username" autocomplete="username" required maxlength="64"></label>
+      <label><span data-i18n="password">Password</span><input id="auth-password" name="password" type="password" autocomplete="current-password" required maxlength="128"></label>
+      <button class="ghost" id="btn-auth-submit" type="submit" data-i18n="signIn">Sign in</button>
+    </form>
+    <p class="auth-note" data-i18n="authNote">Your password goes only to the Friheim API (Argon2id on the server) and is never stored by the launcher or sent to the game client. Play requests a two-minute, single-use ticket bound to your account, session and IP. Google/Discord sign-in will use the browser/device-code flow when production SSO is configured.</p>
+  </section>
+
   <section class="panel" id="notes">
     <p style="margin:0 0 6px"><b>Midgard Pure</b> <span style="color:var(--fri-muted)" data-i18n="expectSuffix">— what to expect</span></p>
-    <p style="margin:0;color:var(--fri-muted);font-size:13.5px;line-height:1.6" data-i18n-html="expectHtml">One fixed rate set by Friheim — the same for everyone; you choose the server, never an XP slider. Auction House instead of alt-vending, a teleporter to cities and unlocked dungeon entrances, and shop credits earned by playing — never bought with power. Gentle anti-abuse, with warnings before any sanction.</p>
+    <p style="margin:0;color:var(--fri-muted);font-size:13.5px;line-height:1.6" data-i18n-html="expectHtml">Midgard Pure runs at 3x EXP and 2x drops, fixed by Friheim — the same for everyone; you choose the server, never an XP slider. Auction House instead of alt-vending, a teleporter to cities and unlocked dungeon entrances, and shop credits earned by playing — never bought with power. Gentle anti-abuse, with warnings before any sanction.</p>
   </section>
 
   <section class="panel" id="settings">
@@ -158,13 +184,12 @@
     </p>
   </section>
 
-  <div class="actions">
-    <button id="btn-play" onclick="external.invoke('play')" disabled><svg class="icon-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M8 5v14l11-7z"/></svg><span data-i18n="play">Play</span></button>
+</main>
+<footer class="actions" aria-label="Launcher actions">
+    <div class="play-wrap"><button id="btn-play" onclick="external.invoke('play')" disabled aria-describedby="play-reason"><svg class="icon-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M8 5v14l11-7z"/></svg><span data-i18n="play">Play</span></button><div id="play-reason" role="status">Checking updates before Play is available.</div></div>
     <button id="btn-retry" onclick="startFlow()" data-i18n="retry">Try again</button>
     <button class="ghost" onclick="toggleSettings()" data-i18n="settings">Settings</button>
-    <button class="ghost" onclick="external.invoke('exit')" data-i18n="exit">Exit</button>
-  </div>
-</main>
+</footer>
 <script>
   /* i18n: English is the source locale. Add locales as sibling objects
      (e.g. STRINGS.pt) and select one here; no other code changes needed.
@@ -182,12 +207,12 @@
     manifest:'Manifest', patches:'Patches', clientData:'Client + data', ready:'Ready',
     expectSuffix:'\u2014 what to expect',
     expectTitle:'Midgard Pure \u2014 what to expect',
-    expectHtml:'One fixed rate set by Friheim \u2014 the same for everyone; you choose the server, never an XP slider. Auction House instead of alt-vending, a teleporter to cities and unlocked dungeon entrances, and shop credits earned by playing \u2014 never bought with power. Gentle anti-abuse, with warnings before any sanction.',
+    expectHtml:'Midgard Pure runs at 3x EXP and 2x drops, fixed by Friheim \u2014 the same for everyone; you choose the server, never an XP slider. Auction House instead of alt-vending, a teleporter to cities and unlocked dungeon entrances, and shop credits earned by playing \u2014 never bought with power. Gentle anti-abuse, with warnings before any sanction.',
     settingsHtml:'<b>Settings and repair.</b> You normally do not need to touch this: on opening, the launcher checks the patch server\u2019s signed manifest, applies Friheim patches and downloads any missing client and data.',
     officialDataHtml:'Official game data is never hosted by Friheim \u2014 it is obtained from the official/archived source named in the manifest and verified by hash before installing.',
     configHtml:'Configuration: <code>rpatchur.yml</code> in the launcher data folder.',
     repair:'Repair / reinstall', showLog:'Show log',
-    play:'Play', retry:'Try again', settings:'Settings', exit:'Exit',
+    play:'Play', retry:'Try again', settings:'Settings', account:'Account', signedOut:'Not signed in. Sign in here first; Play uses a one-time ticket and the client never asks for your password.', signIn:'Sign in', signOut:'Sign out', username:'Username', password:'Password', authNote:'Your password goes only to the Friheim API (Argon2id on the server) and is never stored by the launcher or sent to the game client. Play requests a two-minute, single-use ticket bound to your account, session and IP. Google/Discord sign-in will use the browser/device-code flow when production SSO is configured.', signedInAs:function(name){return 'Signed in as '+name+'.'}, authFailed:'Sign-in failed. Check your username and password, or try again later.', authUnavailable:'Account service unavailable. Updates can continue, but Play needs sign-in.', playChecking:'Checking updates before Play is available.', playReady:'Ready. Sign in, then press Play.', playBlocked:'Play is unavailable until the update succeeds.',
     footerNote:'No pay-to-win \u00b7 open source',
     variantLight:'Variant A \u00b7 Light background',
     variantDark:'Variant B \u00b7 Dark background',
@@ -240,7 +265,7 @@
     if(phase==='patching'||phase==='downloading')return;
     phase='patching';
     el('btn-retry').style.display='none';
-    el('btn-play').disabled=true;
+    el('btn-play').disabled=true;el('play-reason').textContent=S.playChecking;
     setStep('step-manifest','doing');setStep('step-patches','');
     setStep('step-data','');setStep('step-ready','');
     setBar(null);
@@ -261,7 +286,7 @@
     if(stepId)setStep(stepId,'fail');
     setBar(0);
     setStatus('<span class="err">'+S.somethingWrong+'</span>',msg);
-    el('btn-retry').style.display='block';
+    el('btn-retry').style.display='block';el('play-reason').textContent=S.playBlocked;
     logLine(S.errorPrefix+msg);
     el('log').style.display='block';
   }
@@ -269,7 +294,7 @@
   function friheimStatus(s){
     if(phase==='patching'||phase==='downloading')return;
     var ready=s.dataExists&&s.clientExists;
-    el('btn-play').disabled=!ready;
+    el('btn-play').disabled=!ready;el('play-reason').textContent=ready?S.playReady:S.playBlocked;
     if(ready&&phase!=='ready'){
       phase='ready';
       ['step-manifest','step-patches','step-data','step-ready']
@@ -319,8 +344,34 @@
   }
   function patchingStatusPatchApplied(name){logLine(S.patchApplied+name)}
   function notificationInProgress(){logLine(S.alreadyRunning)}
+
+  function toggleAuth(){var f=el('auth-form');f.classList.toggle('open');if(f.classList.contains('open'))el('auth-username').focus()}
+  function authLogin(ev){
+    ev.preventDefault();
+    var username=el('auth-username').value.trim();
+    var password=el('auth-password').value;
+    el('auth-password').value='';
+    el('btn-auth-submit').disabled=true;
+    external.invoke(JSON.stringify({function:'auth_login',parameters:{username:username,password:password}}));
+    password='';
+    return false;
+  }
+  function authLogout(){external.invoke('auth_logout')}
+  function friheimAuth(s){
+    el('btn-auth-submit').disabled=false;
+    if(s&&s.username){
+      el('account-status').textContent=S.signedInAs(s.username);
+      el('btn-auth-toggle').style.display='none';
+      el('btn-auth-logout').style.display='block';
+      el('auth-form').classList.remove('open');
+    }else{
+      el('account-status').textContent=(s&&s.error)?s.error:S.signedOut;
+      el('btn-auth-toggle').style.display='block';
+      el('btn-auth-logout').style.display='none';
+    }
+  }
   /* Automatic flow: opening the launcher is enough. No Setup button. */
-  window.addEventListener('load',function(){setTimeout(startFlow,250)});
+  window.addEventListener('load',function(){external.invoke('auth_status');setTimeout(startFlow,250)});
 </script>
 </body>
 </html>

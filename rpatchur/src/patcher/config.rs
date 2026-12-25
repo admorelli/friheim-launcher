@@ -41,6 +41,10 @@ pub struct SetupConfiguration {
 #[derive(Deserialize, Clone)]
 pub struct WebConfiguration {
     pub index_url: String, // URL of the index file implementing the UI
+    /// Friheim API base URL for launcher account sign-in. HTTPS in
+    /// production; loopback HTTP only for local test stacks.
+    #[serde(default)]
+    pub api_url: Option<String>,
     pub preferred_patch_server: Option<String>, // Name of the patch server to use in priority
     pub patch_servers: Vec<PatchServerInfo>,
 }

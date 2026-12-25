@@ -8,8 +8,8 @@
 window:
   title: Friheim — Midgard Pure
   width: 780
-  height: 580
-  resizable: false
+  height: 640
+  resizable: true
 
 play:
   path: game-data/rustnarok-client
@@ -22,6 +22,8 @@ setup:
   exit_on_success: false
 
 web:
+  # Launcher account sign-in API. HTTPS in production; loopback HTTP is local-test only.
+  api_url: http://127.0.0.1:18773
   index_url: http://127.0.0.1:18767/index.html
   preferred_patch_server: Friheim Patch Server (local test)
   patch_servers:
