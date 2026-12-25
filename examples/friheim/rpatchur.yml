@@ -28,8 +28,22 @@ setup:
 web:
   # Launcher account sign-in API. HTTPS in production; loopback HTTP is local-test only.
   api_url: http://127.0.0.1:18773
+  # TLS gateway (production): the only game-facing route, shared by
+  # every realm. login/char/map are the three gateway ports; pin is
+  # the SHA-256 hex of the gateway certificate DER (comma-separated
+  # current,next during rotation). On the local stack, leaving this
+  # out and setting FRIHEIM_GATEWAY_PIN in the launcher environment
+  # uses 127.0.0.1:16901/16902/16903; with neither, Play stays
+  # plaintext development through each realm's login_server below.
+  # gateway:
+  #   login: gateway.example:16901
+  #   char: gateway.example:16902
+  #   map: gateway.example:16903
+  #   pin: "<sha256 hex of the gateway certificate>"
   # Single launcher, single client: pick a realm here. Accounts,
   # characters and rates are isolated per realm; no transfers.
+  # login_server is legacy/plaintext-development only: in gateway
+  # mode the client ignores it.
   realms:
     - id: pure
       name: Midgard Pure

@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::auth;
 use crate::messages;
+use crate::patcher::config::{resolve_gateway, GatewayConfiguration, RealmConfiguration};
 use crate::patcher::{get_patcher_name, PatcherCommand, PatcherConfiguration};
 use crate::process::{
     clear_game_pid, executable_dir, spawn_executable_in_env, start_executable,
@@ -422,6 +423,17 @@ fn handle_play(ctx: &UiContext) {
     // two-minute single-use ticket; the client never sees a password.
     let ctx = ctx.clone();
     let realm = selected_realm(&ctx);
+    // Resolve the gateway before minting the single-use ticket: a
+    // broken gateway configuration fails here, never as a plaintext
+    // fallback after the ticket exists.
+    let gateway = match gateway_for(&ctx) {
+        Ok(gateway) => gateway,
+        Err(error) => {
+            ctx.release_game_launch();
+            friheim_play_error(&ctx, &error);
+            return;
+        }
+    };
     // Global account API mints the ticket for the selected realm.
     let api_url = global_api_url(&ctx);
     thread::spawn(move || {
@@ -462,7 +474,7 @@ fn handle_play(ctx: &UiContext) {
                     .play
                     .arguments
                     .clone();
-                if !start_game_client(&ctx, &client_arguments, &realm.login_server) {
+                if !start_game_client(&ctx, &client_arguments, &realm, gateway.as_ref()) {
                     ctx.release_game_launch();
                 }
             }
@@ -765,8 +777,7 @@ fn realm_list(ctx: &UiContext) -> Vec<crate::patcher::config::RealmConfiguration
         .api_url
         .clone()
         .unwrap_or_else(|| "http://127.0.0.1:18773".to_string());
-    let local = api_url.contains("127.0.0.1:18773")
-        || realms.iter().any(|r| r.api_url.contains("127.0.0.1:18773"));
+    let local = is_local_stack(&api_url, &realms);
     if !local {
         if realms.is_empty() {
             realms.push(crate::patcher::config::RealmConfiguration {
@@ -1036,11 +1047,39 @@ fn handle_open_url(parameters: Value) {
     }
 }
 
+/// The local test stack: loopback Pure API. It completes the realm
+/// trio in `realm_list` and enables the local gateway defaults.
+fn is_local_stack(api_url: &str, realms: &[RealmConfiguration]) -> bool {
+    api_url.contains("127.0.0.1:18773")
+        || realms.iter().any(|r| r.api_url.contains("127.0.0.1:18773"))
+}
+
+/// The gateway Play passes to the client, if any: configured
+/// `web.gateway`, else local-stack defaults when the launcher
+/// environment carries the local gateway pin.
+fn gateway_for(ctx: &UiContext) -> Result<Option<GatewayConfiguration>, String> {
+    let (configured, local) = {
+        let data = ctx.data.lock().unwrap();
+        let web = &data.patcher_config.web;
+        let api_url = web
+            .api_url
+            .clone()
+            .unwrap_or_else(|| "http://127.0.0.1:18773".to_string());
+        (web.gateway.clone(), is_local_stack(&api_url, &web.realms))
+    };
+    resolve_gateway(configured, local, |key| std::env::var(key).ok())
+}
+
 /// Starts the game client and keeps the launcher alive hidden until
 /// the game exits, then restores the launcher window with Play ready
 /// again. Returns false when the client did not start (the caller
 /// releases the single-game slot).
-fn start_game_client(ctx: &UiContext, client_arguments: &[String], login_server: &str) -> bool {
+fn start_game_client(
+    ctx: &UiContext,
+    client_arguments: &[String],
+    realm: &RealmConfiguration,
+    gateway: Option<&GatewayConfiguration>,
+) -> bool {
     let client_exe = ctx
         .data
         .lock()
@@ -1055,11 +1094,29 @@ fn start_game_client(ctx: &UiContext, client_arguments: &[String], login_server:
     }
     // The client loads data.grf and friends relative to its own folder.
     let client_directory = executable_dir(&client_exe);
+    // RUSTNAROK_CLIENT_SERVER stays for plaintext development and
+    // config compatibility; in gateway mode the client ignores that
+    // address and dials the gateway ports with FRIHEIM_REALM.
+    let mut envs: Vec<(String, String)> = vec![
+        (
+            "RUSTNAROK_CLIENT_SERVER".to_string(),
+            realm.login_server.clone(),
+        ),
+        ("FRIHEIM_REALM".to_string(), realm.id.clone()),
+    ];
+    if let Some(gateway) = gateway {
+        envs.retain(|(key, _)| key != "FRIHEIM_REALM");
+        envs.extend(gateway.client_env(&realm.id));
+    }
+    let env_refs: Vec<(&str, &str)> = envs
+        .iter()
+        .map(|(key, value)| (key.as_str(), value.as_str()))
+        .collect();
     match spawn_executable_in_env(
         &client_exe,
         client_arguments,
         client_directory.as_deref(),
-        &[("RUSTNAROK_CLIENT_SERVER", login_server)],
+        &env_refs,
     ) {
         Ok(Some(process)) => {
             log::info!("Game client started (pid {:?}); launcher hidden", process.pid());

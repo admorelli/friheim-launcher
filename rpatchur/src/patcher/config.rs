@@ -57,6 +57,11 @@ pub struct WebConfiguration {
     /// falls back to api_url.
     #[serde(default)]
     pub realms: Vec<RealmConfiguration>,
+    /// Friheim TLS gateway endpoints + certificate pin, shared by
+    /// every realm. Absent on older configs (plaintext development
+    /// or local-stack defaults; see `resolve_gateway`).
+    #[serde(default)]
+    pub gateway: Option<GatewayConfiguration>,
     /// Signed launcher release manifest for self-update. HTTPS in
     /// production; loopback HTTP only for local test stacks.
     #[serde(default)]
@@ -76,8 +81,129 @@ pub struct RealmConfiguration {
     #[serde(default)]
     pub rates: String,
     pub api_url: String,
-    /// Login server the client connects to, "host:port".
+    /// Legacy plaintext login server, "host:port", kept for config
+    /// compatibility and local development. In gateway mode the
+    /// client ignores it and dials the gateway login port instead;
+    /// it is never a production backend address.
     pub login_server: String,
+}
+
+/// Friheim TLS gateway: the only game-facing route in production.
+/// One gateway serves every realm (the realm id travels inside TLS),
+/// so this sits on `web`, not per realm. `login`/`char`/`map` are the
+/// three gateway ports as "host:port"; `pin` is the SHA-256 hex of
+/// the gateway certificate DER, comma-separated while a rotation
+/// carries current + next. Realm backend addresses are never carried
+/// here. Absent means plaintext development through each realm's
+/// legacy `login_server`, except on the local stack where
+/// `FRIHEIM_GATEWAY_PIN` in the launcher environment switches Play to
+/// the local gateway defaults (see `resolve_gateway`).
+#[derive(Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct GatewayConfiguration {
+    pub login: String,
+    #[serde(rename = "char")]
+    pub char_endpoint: String,
+    pub map: String,
+    pub pin: String,
+}
+
+impl GatewayConfiguration {
+    /// Local stack gateway ports; the pin still has to come from the
+    /// local gateway's certificate, so it is never defaulted.
+    pub fn local(pin: String) -> Self {
+        Self {
+            login: "127.0.0.1:16901".to_string(),
+            char_endpoint: "127.0.0.1:16902".to_string(),
+            map: "127.0.0.1:16903".to_string(),
+            pin,
+        }
+    }
+
+    /// Honest configuration errors, checked before Play mints the
+    /// single-use game ticket: a broken gateway config must fail
+    /// closed here, never fall back to a plaintext backend.
+    pub fn validate(&self) -> Result<(), String> {
+        for (name, endpoint) in [
+            ("login", &self.login),
+            ("char", &self.char_endpoint),
+            ("map", &self.map),
+        ] {
+            let valid = endpoint.rsplit_once(':').is_some_and(|(host, port)| {
+                !host.is_empty()
+                    && !host.chars().any(char::is_whitespace)
+                    && port.parse::<u16>().is_ok_and(|port| port != 0)
+            });
+            if !valid {
+                return Err(format!(
+                    "Gateway {name} endpoint {endpoint:?} is not host:port. Fix web.gateway in the launcher configuration."
+                ));
+            }
+        }
+        let pins_valid = !self.pin.trim().is_empty()
+            && self.pin.split(',').all(|pin| {
+                let pin = pin.trim();
+                pin.len() == 64 && pin.bytes().all(|byte| byte.is_ascii_hexdigit())
+            });
+        if !pins_valid {
+            return Err(
+                "Gateway pin must be the SHA-256 hex of the gateway certificate (64 hex characters, comma-separated during rotation). Fix web.gateway.pin in the launcher configuration."
+                    .to_string(),
+            );
+        }
+        Ok(())
+    }
+
+    /// Environment Play passes to the game client. Endpoints, pin and
+    /// realm only: never the ticket, which keeps travelling by the
+    /// 0600 ticket file.
+    pub fn client_env(&self, realm_id: &str) -> Vec<(String, String)> {
+        vec![
+            ("FRIHEIM_GATEWAY_LOGIN".to_string(), self.login.clone()),
+            (
+                "FRIHEIM_GATEWAY_CHAR".to_string(),
+                self.char_endpoint.clone(),
+            ),
+            ("FRIHEIM_GATEWAY_MAP".to_string(), self.map.clone()),
+            ("FRIHEIM_GATEWAY_PIN".to_string(), self.pin.clone()),
+            ("FRIHEIM_REALM".to_string(), realm_id.to_string()),
+        ]
+    }
+}
+
+/// Which gateway Play uses, if any. A configured `web.gateway` wins
+/// and must validate. On the local stack without one,
+/// `FRIHEIM_GATEWAY_PIN` in the launcher environment enables the
+/// local gateway defaults (endpoints overridable by the matching
+/// `FRIHEIM_GATEWAY_LOGIN`/`_CHAR`/`_MAP` variables); without a pin
+/// the local stack stays plaintext development, as before. Production
+/// configs carry `web.gateway` explicitly and get no defaults.
+pub fn resolve_gateway(
+    configured: Option<GatewayConfiguration>,
+    local_stack: bool,
+    env: impl Fn(&str) -> Option<String>,
+) -> Result<Option<GatewayConfiguration>, String> {
+    if let Some(gateway) = configured {
+        gateway.validate()?;
+        return Ok(Some(gateway));
+    }
+    if !local_stack {
+        return Ok(None);
+    }
+    let Some(pin) = env("FRIHEIM_GATEWAY_PIN").filter(|pin| !pin.trim().is_empty()) else {
+        return Ok(None);
+    };
+    let mut gateway = GatewayConfiguration::local(pin);
+    if let Some(login) = env("FRIHEIM_GATEWAY_LOGIN").filter(|v| !v.trim().is_empty()) {
+        gateway.login = login;
+    }
+    if let Some(char_endpoint) = env("FRIHEIM_GATEWAY_CHAR").filter(|v| !v.trim().is_empty()) {
+        gateway.char_endpoint = char_endpoint;
+    }
+    if let Some(map) = env("FRIHEIM_GATEWAY_MAP").filter(|v| !v.trim().is_empty()) {
+        gateway.map = map;
+    }
+    gateway.validate()?;
+    Ok(Some(gateway))
 }
 
 #[derive(Deserialize, Clone)]
@@ -114,4 +240,78 @@ fn parse_configuration(config_file_path: impl AsRef<Path>) -> Result<PatcherConf
     let config_file = File::open(config_file_path)?;
     let config_reader = BufReader::new(config_file);
     serde_yaml::from_reader(config_reader).context("Invalid configuration")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    const PIN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    fn env_from(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
+        let map: HashMap<String, String> = pairs
+            .iter()
+            .map(|(key, value)| (key.to_string(), value.to_string()))
+            .collect();
+        move |key| map.get(key).cloned()
+    }
+
+    #[test]
+    fn parses_the_gateway_block() {
+        let web: WebConfiguration = serde_yaml::from_str(&format!(
+            "index_url: ''\ngateway:\n  login: gateway.example:16901\n  char: gateway.example:16902\n  map: gateway.example:16903\n  pin: {PIN}\npatch_servers: []\n"
+        ))
+        .unwrap();
+        let gateway = web.gateway.unwrap();
+        assert_eq!(gateway.login, "gateway.example:16901");
+        assert_eq!(gateway.char_endpoint, "gateway.example:16902");
+        assert_eq!(gateway.map, "gateway.example:16903");
+        assert_eq!(gateway.pin, PIN);
+        // Older configs without the block keep parsing.
+        let web: WebConfiguration =
+            serde_yaml::from_str("index_url: ''\npatch_servers: []\n").unwrap();
+        assert!(web.gateway.is_none());
+    }
+
+    #[test]
+    fn play_env_carries_endpoints_pin_and_realm() {
+        let env = GatewayConfiguration::local(PIN.to_string()).client_env("storm");
+        assert_eq!(
+            env,
+            vec![
+                ("FRIHEIM_GATEWAY_LOGIN".into(), "127.0.0.1:16901".into()),
+                ("FRIHEIM_GATEWAY_CHAR".into(), "127.0.0.1:16902".into()),
+                ("FRIHEIM_GATEWAY_MAP".into(), "127.0.0.1:16903".into()),
+                ("FRIHEIM_GATEWAY_PIN".into(), PIN.into()),
+                ("FRIHEIM_REALM".into(), "storm".into()),
+            ]
+        );
+    }
+
+    #[test]
+    fn local_stack_defaults_need_a_pin() {
+        // No pin: plaintext development, unchanged.
+        assert_eq!(resolve_gateway(None, true, env_from(&[])).unwrap(), None);
+        // Pin in the environment: local gateway defaults.
+        let gateway = resolve_gateway(None, true, env_from(&[("FRIHEIM_GATEWAY_PIN", PIN)]))
+            .unwrap()
+            .unwrap();
+        assert_eq!(gateway, GatewayConfiguration::local(PIN.to_string()));
+        // Production never gets local defaults from the environment.
+        assert_eq!(
+            resolve_gateway(None, false, env_from(&[("FRIHEIM_GATEWAY_PIN", PIN)])).unwrap(),
+            None
+        );
+    }
+
+    #[test]
+    fn a_configured_gateway_must_validate() {
+        let mut gateway = GatewayConfiguration::local("not-a-pin".to_string());
+        assert!(resolve_gateway(Some(gateway.clone()), false, env_from(&[])).is_err());
+        gateway.pin = format!("{PIN},{}", PIN.to_uppercase());
+        assert!(resolve_gateway(Some(gateway), false, env_from(&[]))
+            .unwrap()
+            .is_some());
+    }
 }
