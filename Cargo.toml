@@ -3,4 +3,5 @@ lto = true
 panic = 'abort'
 
 [workspace]
-members = ["gruf", "rpatchur", "mkpatch"]
+members = ["gruf", "rpatchur", "mkpatch", "friheim-fetch-data"]
+resolver = "2"
