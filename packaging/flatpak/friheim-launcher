@@ -1,15 +1,21 @@
 #!/bin/sh
-# Friheim launcher entry point inside the Flatpak sandbox.
-# Install/data directory lives in the app sandbox data dir
-# (~/.var/app/org.friheim.Launcher/data/friheim on the host),
-# so no home filesystem permission is needed.
+# Friheim launcher bootstrap inside the Flatpak sandbox.
+#
+# The bundle is a stable bootstrap; the launcher payload
+# (rpatchur + friheim-fetch-data + mkpatch) self-updates into the app
+# data dir from an Ed25519-signed release manifest (SHA-256 pinned
+# artifacts, staged install, health check, rollback). This wrapper:
+#   1. migrates the config,
+#   2. runs the active payload's --self-update check,
+#   3. execs the active payload GUI (bundled binary before first update).
+# A failed update never blocks launching: the previous payload stays.
 set -eu
 DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/friheim"
-mkdir -p "$DATA_DIR"
+PAYLOAD_ROOT="$DATA_DIR/launcher-payload"
+mkdir -p "$DATA_DIR" "$PAYLOAD_ROOT/versions"
 if [ ! -f "$DATA_DIR/rpatchur.yml" ]; then
   cp /app/share/friheim/rpatchur.yml "$DATA_DIR/rpatchur.yml"
 elif grep -q "example.invalid" "$DATA_DIR/rpatchur.yml"; then
-  # Migrate the placeholder config from the first test bundle.
   cp "$DATA_DIR/rpatchur.yml" "$DATA_DIR/rpatchur.yml.bak-example-invalid"
   cp /app/share/friheim/rpatchur.yml "$DATA_DIR/rpatchur.yml"
 fi
@@ -17,5 +23,45 @@ if ! grep -q "api_url:" "$DATA_DIR/rpatchur.yml"; then
   cp "$DATA_DIR/rpatchur.yml" "$DATA_DIR/rpatchur.yml.bak-before-auth"
   sed -i "/^web:/a\\  api_url: http://127.0.0.1:18773" "$DATA_DIR/rpatchur.yml"
 fi
+if ! grep -q "self_update_url:" "$DATA_DIR/rpatchur.yml"; then
+  cp "$DATA_DIR/rpatchur.yml" "$DATA_DIR/rpatchur.yml.bak-before-autoupdate"
+  sed -i "/^web:/a\\  self_update_url: http://127.0.0.1:18767/launcher-release.json\n  self_update_pubkey: 46042e510db7a777c4acceda03d4f8924f4a1135fce6dcfe27370ba31e13b0ea" "$DATA_DIR/rpatchur.yml"
+fi
 cd "$DATA_DIR"
-exec /app/bin/rpatchur "$@"
+
+active_version() {
+  if [ -f "$PAYLOAD_ROOT/current" ]; then
+    tr -d ' \n' < "$PAYLOAD_ROOT/current"
+  fi
+}
+payload_bin() {
+  version="$(active_version)"
+  if [ -n "$version" ] && [ -x "$PAYLOAD_ROOT/versions/$version/rpatchur" ]; then
+    printf '%s' "$PAYLOAD_ROOT/versions/$version/rpatchur"
+  else
+    printf '%s' "/app/bin/rpatchur"
+  fi
+}
+
+CURRENT="$(active_version)"
+UPDATER="$(payload_bin)"
+# The bundled bootstrap reports its own version when no payload is active.
+export FRIHEIM_BOOTSTRAP_VERSION="${FRIHEIM_BOOTSTRAP_VERSION:-0.4.0}"
+if [ -n "$CURRENT" ]; then
+  "$UPDATER" --self-update --data-dir "$DATA_DIR" --current-version "$CURRENT" || true
+else
+  "$UPDATER" --self-update --data-dir "$DATA_DIR" || true
+fi
+
+LAUNCHER="$(payload_bin)"
+VERSION="$(active_version)"
+if [ -n "$VERSION" ]; then
+  export FRIHEIM_LAUNCHER_VERSION="$VERSION"
+  if [ -x "$PAYLOAD_ROOT/versions/$VERSION/friheim-fetch-data" ]; then
+    export FRIHEIM_FETCH_DATA="$PAYLOAD_ROOT/versions/$VERSION/friheim-fetch-data"
+  fi
+fi
+if [ "${FRIHEIM_LAUNCHER_HEADLESS_SELF_TEST:-}" = "1" ]; then
+  exec "$LAUNCHER" --self-test
+fi
+exec "$LAUNCHER" "$@"
