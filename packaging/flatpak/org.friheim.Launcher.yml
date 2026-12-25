@@ -24,6 +24,9 @@ finish-args:
   - --socket=fallback-x11
   # GPU for WebKit compositing and, later, the downloaded client.
   - --device=dri
+  # Accessibility bus: without it GTK logs a dbind-WARNING on start
+  # (Allan, 2026-12-25) and screen readers cannot reach the window.
+  - --talk-name=org.a11y.Bus
   # No --filesystem=home: install/data live in the app sandbox data dir
   # (~/.var/app/org.friheim.Launcher/data/friheim). Revisit only if a
   # user-chosen install folder is required.
