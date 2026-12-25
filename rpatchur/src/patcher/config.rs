@@ -28,7 +28,8 @@ pub struct WindowConfiguration {
 pub struct PlayConfiguration {
     pub path: String,
     pub arguments: Vec<String>,
-    pub exit_on_success: Option<bool>,
+    // Legacy `exit_on_success` is ignored: Play hides the launcher
+    // while the game runs and restores it when the client exits.
 }
 
 #[derive(Deserialize, Clone)]
@@ -45,8 +46,32 @@ pub struct WebConfiguration {
     /// production; loopback HTTP only for local test stacks.
     #[serde(default)]
     pub api_url: Option<String>,
+    /// Friheim realms selectable in the single launcher (Pure/Swift/
+    /// Storm). One launcher, one client; accounts, characters and
+    /// rates are isolated per realm. Empty falls back to api_url.
+    #[serde(default)]
+    pub realms: Vec<RealmConfiguration>,
+    /// Signed launcher release manifest for self-update. HTTPS in
+    /// production; loopback HTTP only for local test stacks.
+    #[serde(default)]
+    pub self_update_url: Option<String>,
+    /// Pinned Ed25519 public key (hex) for the release manifest.
+    #[serde(default)]
+    pub self_update_pubkey: Option<String>,
     pub preferred_patch_server: Option<String>, // Name of the patch server to use in priority
     pub patch_servers: Vec<PatchServerInfo>,
+}
+
+#[derive(Deserialize, Clone)]
+pub struct RealmConfiguration {
+    pub id: String,
+    pub name: String,
+    /// Human rate label, e.g. "3x EXP \u00b7 2x drops \u00b7 1x cards".
+    #[serde(default)]
+    pub rates: String,
+    pub api_url: String,
+    /// Login server the client connects to, "host:port".
+    pub login_server: String,
 }
 
 #[derive(Deserialize, Clone)]

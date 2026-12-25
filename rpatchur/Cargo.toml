@@ -1,6 +1,6 @@
 [package]
 name = "rpatchur"
-version = "0.3.0"
+version = "0.4.6"
 authors = ["LinkZ <wanthost@gmail.com>"]
 edition = "2021"
 build = "build.rs"
@@ -9,7 +9,7 @@ description = "A customizable patcher for Ragnarok Online"
 [package.metadata.winres]
 FileDescription = "A customizable patcher for Ragnarok Online"
 ProductName = "RPatchur"
-ProductVersion = "0.3.0"
+ProductVersion = "0.4.3"
 LegalCopyright = "Copyright © 2020-2021 rpatchur developers"
 
 [target.'cfg(windows)'.build-dependencies]
@@ -36,6 +36,8 @@ flume = "0.12"
 tinyfiledialogs = "3.9"
 clap = { version = "4", features = ["derive"] }
 scopeguard = "1.2"
+ed25519-dalek = "2"
+sha2 = "0.10"
 advisory-lock = "0.3"
 
 [target.'cfg(windows)'.dependencies]

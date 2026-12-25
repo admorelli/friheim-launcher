@@ -2720,11 +2720,12 @@ dependencies = [
 
 [[package]]
 name = "rpatchur"
-version = "0.3.0"
+version = "0.4.6"
 dependencies = [
  "advisory-lock",
  "anyhow",
  "clap",
+ "ed25519-dalek",
  "flume",
  "futures",
  "gruf",
@@ -2736,6 +2737,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_yaml",
+ "sha2 0.10.9",
  "simple_logger",
  "tao",
  "tempfile",

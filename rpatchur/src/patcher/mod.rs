@@ -1,6 +1,6 @@
 mod cache;
 mod cancellation;
-mod config;
+pub mod config;
 mod core;
 mod patching;
 
@@ -8,7 +8,7 @@ use std::env;
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-pub use self::config::{retrieve_patcher_configuration, PatcherConfiguration};
+pub use self::config::{retrieve_patcher_configuration, PatchServerInfo, PatcherConfiguration};
 pub use self::core::patcher_thread_routine;
 use anyhow::{Context, Result};
 
