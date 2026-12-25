@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::messages;
 use crate::patcher::{get_patcher_name, PatcherCommand, PatcherConfiguration};
-use crate::process::start_executable;
+use crate::process::{executable_dir, start_executable, start_executable_in};
 use anyhow::{Context, Result};
 use serde::Deserialize;
 use serde_json::Value;
@@ -549,7 +549,9 @@ fn start_game_client(ctx: &UiContext, client_arguments: &[String]) {
         friheim_error(ctx, messages::CLIENT_NOT_INSTALLED);
         return;
     }
-    match start_executable(&client_exe, client_arguments) {
+    // The client loads data.grf and friends relative to its own folder.
+    let client_directory = executable_dir(&client_exe);
+    match start_executable_in(&client_exe, client_arguments, client_directory.as_deref()) {
         Ok(success) => {
             if success {
                 log::trace!("Client started");
