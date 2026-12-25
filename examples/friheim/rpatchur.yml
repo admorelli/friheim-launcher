@@ -1,0 +1,38 @@
+# Friheim — Midgard Pure launcher configuration (example).
+# Copy this file next to the launcher binary as rpatchur.yml and adjust paths.
+#
+# Setup button: downloads the pinned, archived iRO game data with the
+# friheim-fetch-data tool (see game-data-manifest.toml in the launcher repo).
+# Play button: starts the Friheim Rust client inside the game-data folder.
+# Note: the rpatchur GUI needs WebKitGTK 4.0; on systems without it, run
+# friheim-fetch-data directly from a terminal instead.
+
+window:
+  title: Friheim — Midgard Pure
+  width: 780
+  height: 580
+  resizable: false
+
+play:
+  path: game-data/rustnarok-client
+  arguments: []
+  exit_on_success: true
+
+setup:
+  path: friheim-fetch-data
+  arguments: ["--dest", "game-data"]
+  exit_on_success: false
+
+web:
+  # Empty = embedded local Friheim page. Set a real patch-server URL
+  # here only when one exists (signed manifest, Friheim files only).
+  index_url: ""
+  patch_servers: []
+
+client:
+  default_grf_name: friheim.grf
+
+patching:
+  in_place: true
+  check_integrity: true
+  create_grf: true

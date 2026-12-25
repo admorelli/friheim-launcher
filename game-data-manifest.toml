@@ -1,0 +1,22 @@
+# Pinned game-data manifest for Friheim.
+# Bump procedure: change name/version/url/size/md5/sha1/sha256 together,
+# verify the new archive end to end, then update versions.lock.json in
+# the umbrella repo. Game data is never committed to git and never
+# hosted by Friheim; this manifest only pins where the player-side
+# tool fetches it from (official/recognised source) and how to verify it.
+# Pin since 2026-12-25: PACKETVER 20250402 + iRO Dec-25-2026.
+
+name = "iRO client Dec-25-2026 (iRO Wiki / WarpPortal)"
+version = "2026-12-25"
+source = "https://irowiki.org/wiki/Clients_and_Patches"
+url = "https://clientbypass.irowiki.org/iRO-Client-Dec-25-2026.zip"
+archive_file = "iRO-Client-Dec-25-2026.zip"
+size = 4638411635
+md5 = "55ff7bd3109f689213a5d29d8e4df676"
+sha1 = "b49bc0dd8e3e8a7ae49b21039966488fcd8993d6"
+sha256 = "956c36e305265b2c4286397b9e49d95d10b481e198009a872df3ff74508dd5e4"
+
+# Entries extracted into the destination folder (relative to the archive
+# game root). Any other top-level .grf is extracted too, since DATA.INI
+# may list several archives. Everything else in the archive is ignored.
+extract = ["data.grf", "event.grf", "DATA.INI", "BGM", "System"]
