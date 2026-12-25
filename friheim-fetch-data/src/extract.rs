@@ -39,7 +39,7 @@ pub fn extract_selected(archive_path: &Path, dest: &Path, manifest: &Manifest) -
         "System".to_string()
     };
     if system_dir != "System" {
-        println!("Existing System folder found; official System will go to System-iro/.");
+        println!("{}", crate::messages::EXISTING_SYSTEM_FOLDER);
     }
     std::fs::create_dir_all(dest)?;
 
@@ -75,14 +75,17 @@ pub fn extract_selected(archive_path: &Path, dest: &Path, manifest: &Manifest) -
         report.files += 1;
         report.bytes += copied;
         if relative == Path::new("data.grf") || relative == Path::new("rdata.grf") {
-            println!("Extracted {} ({})", relative.display(), crate::download::human_bytes(copied));
+            println!(
+                "{}",
+                crate::messages::extracted(&relative, &crate::download::human_bytes(copied))
+            );
         }
         Ok(true)
     })?;
     anyhow::ensure!(
         dest.join("data.grf").exists(),
-        "extraction finished but data.grf is missing in {}",
-        dest.display()
+        "{}",
+        crate::messages::extraction_missing_data_grf(dest)
     );
     Ok(report)
 }
@@ -134,16 +137,15 @@ fn extract_selected_zip(
         report.bytes += copied;
         if relative == Path::new("data.grf") {
             println!(
-                "Extracted {} ({})",
-                relative.display(),
-                crate::download::human_bytes(copied)
+                "{}",
+                crate::messages::extracted(&relative, &crate::download::human_bytes(copied))
             );
         }
     }
     anyhow::ensure!(
         dest.join("data.grf").exists(),
-        "extraction finished but data.grf is missing in {}",
-        dest.display()
+        "{}",
+        crate::messages::extraction_missing_data_grf(dest)
     );
     Ok(report)
 }

@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 
+mod messages;
 mod patcher;
 mod process;
 mod ui;

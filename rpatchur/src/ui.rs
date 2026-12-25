@@ -5,6 +5,7 @@ use std::process::{Command, Stdio};
 use std::thread;
 use std::sync::{Arc, Mutex};
 
+use crate::messages;
 use crate::patcher::{get_patcher_name, PatcherCommand, PatcherConfiguration};
 use crate::process::start_executable;
 use anyhow::{Context, Result};
@@ -305,7 +306,7 @@ fn handle_setup(ctx: &UiContext) {
         match start_executable(&setup_exe, &setup_arguments) {
             Ok(true) if exit_on_success => ctx.exit(),
             Ok(_) => {}
-            Err(e) => friheim_error(ctx, &format!("Não foi possível iniciar o Setup: {}", e)),
+            Err(e) => friheim_error(ctx, &messages::could_not_start_setup(e)),
         }
         return;
     }
@@ -321,7 +322,7 @@ fn handle_setup(ctx: &UiContext) {
             Err(e) => {
                 ctx.eval(&format!(
                     "friheimSetupDone(false, {})",
-                    js_string(&format!("não foi possível iniciar {}: {}", setup_exe, e))
+                    js_string(&messages::could_not_start_program(&setup_exe, e))
                 ));
                 return;
             }
@@ -357,11 +358,11 @@ fn handle_setup(ctx: &UiContext) {
             }
             Ok(status) => ctx.eval(&format!(
                 "friheimSetupDone(false, {})",
-                js_string(&format!("a ferramenta terminou com {}", status))
+                js_string(&messages::setup_tool_exited(status))
             )),
             Err(e) => ctx.eval(&format!(
                 "friheimSetupDone(false, {})",
-                js_string(&format!("erro ao aguardar o Setup: {}", e))
+                js_string(&messages::could_not_wait_for_setup(e))
             )),
         }
     });
@@ -388,10 +389,7 @@ fn handle_start_update(ctx: &UiContext) {
                 || server.patch_url.contains("example.invalid")
         });
     if placeholder {
-        friheim_error(
-            ctx,
-            "Ainda não há patch server Friheim publicado (modo local/teste).",
-        );
+        friheim_error(ctx, messages::NO_PATCH_SERVER_YET);
         return;
     }
     // Patching is already in progress, abort.
@@ -548,10 +546,7 @@ fn start_game_client(ctx: &UiContext, client_arguments: &[String]) {
         )
     };
     if !Path::new(&client_exe).exists() {
-        friheim_error(
-            ctx,
-            "Cliente Friheim ainda não instalado. Corre o Setup primeiro.",
-        );
+        friheim_error(ctx, messages::CLIENT_NOT_INSTALLED);
         return;
     }
     match start_executable(&client_exe, client_arguments) {
@@ -565,7 +560,7 @@ fn start_game_client(ctx: &UiContext, client_arguments: &[String]) {
         }
         Err(e) => {
             log::warn!("Failed to start client: {}", e);
-            friheim_error(ctx, &format!("Não foi possível iniciar o cliente: {}", e));
+            friheim_error(ctx, &messages::could_not_start_client(e));
         }
     }
 }

@@ -109,7 +109,10 @@ pub async fn download_resumable(
 ) -> Result<()> {
     if let Ok(meta) = tokio::fs::metadata(archive_path).await {
         if meta.len() == expected_size {
-            println!("Archive already downloaded: {}", archive_path.display());
+            println!(
+                "{}",
+                crate::messages::archive_already_downloaded(archive_path)
+            );
             return Ok(());
         }
     }
@@ -120,11 +123,13 @@ pub async fn download_resumable(
     tokio::fs::create_dir_all(&chunks_dir).await?;
     let chunk_count = expected_size.div_ceil(CHUNK_SIZE);
     println!(
-        "Downloading {} ({}, {} chunks, {} connections)",
-        url,
-        human_bytes(expected_size),
-        chunk_count,
-        connections
+        "{}",
+        crate::messages::downloading_archive(
+            url,
+            &human_bytes(expected_size),
+            chunk_count,
+            connections
+        )
     );
 
     let client = reqwest::Client::builder()
@@ -169,9 +174,12 @@ pub async fn download_resumable(
             let done = progress.load(Ordering::Relaxed).min(expected_size);
             let pct = done as f64 * 100.0 / expected_size as f64;
             println!(
-                "  {} / {} ({pct:.1}%)",
-                human_bytes(done),
-                human_bytes(expected_size)
+                "{}",
+                crate::messages::download_progress(
+                    &human_bytes(done),
+                    &human_bytes(expected_size),
+                    pct
+                )
             );
             last_report = Instant::now();
         }
@@ -193,14 +201,14 @@ pub async fn download_resumable(
     let assembled = tokio::fs::metadata(&part_path).await?.len();
     anyhow::ensure!(
         assembled == expected_size,
-        "assembled archive has {assembled} bytes, expected {expected_size}"
+        "{}",
+        crate::messages::assembled_archive_size(assembled, expected_size)
     );
     tokio::fs::rename(&part_path, archive_path).await?;
     tokio::fs::remove_dir_all(&chunks_dir).await.ok();
     println!(
-        "Download complete in {:.0?}: {}",
-        started.elapsed(),
-        archive_path.display()
+        "{}",
+        crate::messages::download_complete(started.elapsed(), archive_path)
     );
     Ok(())
 }
@@ -213,7 +221,7 @@ pub fn verify_hashes(
     expected_sha1: &str,
     expected_sha256: Option<&str>,
 ) -> Result<()> {
-    println!("Verifying MD5/SHA1/SHA-256 of {} ...", path.display());
+    println!("{}", crate::messages::verifying_hashes(path));
     let mut file =
         std::fs::File::open(path).with_context(|| format!("opening {}", path.display()))?;
     let mut md5 = Md5::new();
@@ -233,20 +241,26 @@ pub fn verify_hashes(
     let sha1_hex = hex(&sha1.finalize());
     anyhow::ensure!(
         md5_hex.eq_ignore_ascii_case(expected_md5),
-        "MD5 mismatch: got {md5_hex}, expected {expected_md5}. Delete the archive and rerun."
+        "{}",
+        crate::messages::hash_mismatch("MD5", &md5_hex, expected_md5)
     );
     anyhow::ensure!(
         sha1_hex.eq_ignore_ascii_case(expected_sha1),
-        "SHA1 mismatch: got {sha1_hex}, expected {expected_sha1}. Delete the archive and rerun."
+        "{}",
+        crate::messages::hash_mismatch("SHA1", &sha1_hex, expected_sha1)
     );
     let sha256_hex = hex(&sha2::Digest::finalize(sha256));
     if let Some(expected) = expected_sha256 {
         anyhow::ensure!(
             sha256_hex.eq_ignore_ascii_case(expected),
-            "SHA-256 mismatch: got {sha256_hex}, expected {expected}. Delete the archive and rerun."
+            "{}",
+            crate::messages::hash_mismatch("SHA-256", &sha256_hex, expected)
         );
     }
-    println!("Hashes OK (md5 {md5_hex}, sha1 {sha1_hex}, sha256 {sha256_hex})");
+    println!(
+        "{}",
+        crate::messages::hashes_ok(&md5_hex, &sha1_hex, &sha256_hex)
+    );
     Ok(())
 }
 

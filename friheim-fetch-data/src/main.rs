@@ -3,11 +3,13 @@
 //! Downloads the pinned, archived iRO game data (see
 //! game-data-manifest.toml), verifies MD5/SHA1 and extracts data.grf,
 //! rdata.grf, BGM/ and System/ into the destination folder. Designed to be
-//! executed by the Friheim launcher (Setup button) or directly by players.
+//! executed by the Friheim launcher (automatic update flow, no Setup
+//! button) or directly by players.
 
 mod download;
 mod extract;
 mod manifest;
+mod messages;
 
 use anyhow::{Context, Result};
 use clap::Parser;
@@ -88,7 +90,7 @@ async fn fetch_patch_manifest(args: &Args) -> Result<Option<PatchManifest>> {
         .patch_pubkey
         .as_deref()
         .context("--patch-pubkey is required with --patch-manifest-url")?;
-    println!("Fetching signed patch manifest: {url}");
+    println!("{}", messages::fetching_signed_patch_manifest(url));
     let client = reqwest::Client::new();
     let manifest_bytes = client
         .get(url)
@@ -108,13 +110,11 @@ async fn fetch_patch_manifest(args: &Args) -> Result<Option<PatchManifest>> {
         .await?;
     let patch = verify_patch_manifest(&manifest_bytes, &signature, pubkey)?;
     println!(
-        "Patch manifest signature OK: {} {} ({} patch file(s))",
-        patch.name,
-        patch.version,
-        patch.patches.len()
+        "{}",
+        messages::patch_manifest_signature_ok(&patch.name, &patch.version, patch.patches.len())
     );
     if patch.test_override {
-        println!("WARNING: LOCAL TEST override manifest — game-data URL is a local simulation, not a public source.");
+        println!("{}", messages::TEST_OVERRIDE_WARNING);
     }
     Ok(Some(patch))
 }
@@ -144,25 +144,24 @@ async fn ensure_client(dest: &Path, patch: &PatchManifest, connections: usize) -
     };
     let target = dest.join(&client.file);
     if target.exists() && sha256_file(&target)? == client.sha256 {
-        println!("Friheim client already present and hash OK: {}", target.display());
+        println!("{}", messages::client_already_present(&target));
         return Ok(());
     }
-    println!("Downloading Friheim client from patch server: {}", client.url);
+    println!("{}", messages::downloading_client(&client.url));
     std::fs::create_dir_all(dest)?;
     download::download_resumable(&client.url, &target, client.size, connections).await?;
     let actual = sha256_file(&target)?;
     anyhow::ensure!(
         actual == client.sha256,
-        "client SHA-256 mismatch: expected {}, got {}",
-        client.sha256,
-        actual
+        "{}",
+        messages::client_sha256_mismatch(&client.sha256, &actual)
     );
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755))?;
     }
-    println!("Friheim client installed and hash OK: {}", target.display());
+    println!("{}", messages::client_installed(&target));
     Ok(())
 }
 
@@ -176,21 +175,21 @@ async fn run(args: Args) -> Result<i32> {
         manifest.url = url;
     }
     if let Some(packetver) = patch.as_ref().and_then(|p| p.packetver) {
-        println!("Patch manifest pin: PACKETVER {packetver}");
+        println!("{}", messages::patch_manifest_packetver(packetver));
     }
-    println!("Friheim game data: {} ({})", manifest.name, manifest.version);
-    println!("Source: {}", manifest.source);
-    println!("Destination: {}", args.dest.display());
+    println!("{}", messages::game_data(&manifest.name, &manifest.version));
+    println!("{}", messages::source(&manifest.source));
+    println!("{}", messages::destination(&args.dest));
 
     if marker_matches(&args.dest, &manifest) && !args.force {
-        println!("Pinned game data already present (data.grf found, marker matches).");
+        println!("{}", messages::DATA_ALREADY_PRESENT);
         if let Some(patch) = &patch {
             ensure_client(&args.dest, patch, args.connections).await?;
         }
         return Ok(0);
     }
     if args.check {
-        println!("Pinned game data is missing or outdated. Run without --check to download it.");
+        println!("{}", messages::DATA_MISSING_OR_OUTDATED);
         return Ok(2);
     }
 
@@ -227,15 +226,17 @@ async fn run(args: Args) -> Result<i32> {
     }
     download::verify_hashes(&archive_path, &manifest.md5, &manifest.sha1, manifest.sha256.as_deref())?;
 
-    println!("Extracting selected entries into {} ...", args.dest.display());
+    println!("{}", messages::extracting_into(&args.dest));
     let report = extract::extract_selected(&archive_path, &args.dest, &manifest)?;
     write_marker(&args.dest, &manifest, &report.system_dir)?;
     println!(
-        "Done: {} files extracted ({}) into {}. Official System folder: {}/",
-        report.files,
-        download::human_bytes(report.bytes),
-        args.dest.display(),
-        report.system_dir
+        "{}",
+        messages::done(
+            report.files,
+            &download::human_bytes(report.bytes),
+            &args.dest,
+            &report.system_dir
+        )
     );
     Ok(0)
 }
@@ -246,7 +247,7 @@ async fn main() -> ExitCode {
     match run(args).await {
         Ok(code) => ExitCode::from(code as u8),
         Err(error) => {
-            eprintln!("error: {error:#}");
+            eprintln!("{}", messages::error(&format!("{error:#}")));
             ExitCode::from(1)
         }
     }
