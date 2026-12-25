@@ -93,3 +93,26 @@ Copyright (c) 2020-2021 rpatchur developers
 `rpatchur` is distributed under the terms of both the MIT License and the Apache License 2.0.
 
 See the [LICENSE-APACHE](LICENSE-APACHE) and [LICENSE-MIT](LICENSE-MIT) files for license details.
+
+Friheim game data (friheim-fetch-data)
+---------------------------------------
+
+`friheim-fetch-data` is a Friheim tool in this workspace. It downloads the
+pinned, archived iRO game data described by `game-data-manifest.toml`
+(currently the archive.org `global_ragnarok_clients` client from
+October 2023), verifies its MD5/SHA1, and extracts only `data.grf`,
+`rdata.grf`, `BGM/` and `System/` into the destination folder. Downloads
+resume after interruptions, and rerunning is a no-op once the pinned data
+is present. Game data is never committed to git.
+
+The Friheim launcher configuration in `examples/friheim/rpatchur.yml`
+runs this tool from the Setup button and starts the Friheim Rust client
+from the Play button. It can also be run directly:
+
+    ./friheim-fetch-data --dest game-data
+    ./friheim-fetch-data --check --dest game-data
+
+To bump the game data to a newer version later, update
+`game-data-manifest.toml` (name, version, URL, size, MD5, SHA1 together),
+verify the new archive end to end, and update `versions.lock.json` in the
+Friheim umbrella repository.
