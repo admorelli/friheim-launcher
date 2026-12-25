@@ -1,0 +1,19 @@
+# Friheim patch server — local test stack (Podman).
+# Port is bound to 127.0.0.1 only. The public/ volume contains only
+# Friheim files (index, signed manifest, .thor patches, client).
+# Official game data is never served from here.
+services:
+  patch-server:
+    build:
+      context: .
+      dockerfile: Containerfile
+    image: localhost/friheim-patch-server:dev
+    container_name: friheim-patch-server
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    ports:
+      - "127.0.0.1:18767:8080"
+    volumes:
+      - ./public:/srv/friheim:ro,Z

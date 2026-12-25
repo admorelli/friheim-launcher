@@ -1,0 +1,17 @@
+#!/bin/sh
+# Friheim launcher entry point inside the Flatpak sandbox.
+# Install/data directory lives in the app sandbox data dir
+# (~/.var/app/org.friheim.Launcher/data/friheim on the host),
+# so no home filesystem permission is needed.
+set -eu
+DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/friheim"
+mkdir -p "$DATA_DIR"
+if [ ! -f "$DATA_DIR/rpatchur.yml" ]; then
+  cp /app/share/friheim/rpatchur.yml "$DATA_DIR/rpatchur.yml"
+elif grep -q "example.invalid" "$DATA_DIR/rpatchur.yml"; then
+  # Migrate the placeholder config from the first test bundle.
+  cp "$DATA_DIR/rpatchur.yml" "$DATA_DIR/rpatchur.yml.bak-example-invalid"
+  cp /app/share/friheim/rpatchur.yml "$DATA_DIR/rpatchur.yml"
+fi
+cd "$DATA_DIR"
+exec /app/bin/rpatchur "$@"

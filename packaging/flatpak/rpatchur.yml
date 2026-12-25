@@ -1,0 +1,38 @@
+# Friheim — Midgard Pure launcher configuration (Flatpak, LOCAL TEST).
+# Copied on first run to the app data directory; edit it there.
+# Points at the local Friheim patch server container
+# (127.0.0.1:18767, see launcher/patch-server/README.md). Production
+# will point at a real patch server with a signed manifest; official
+# game data is never bundled or hosted by Friheim.
+
+window:
+  title: Friheim — Midgard Pure
+  width: 780
+  height: 580
+  resizable: false
+
+play:
+  path: game-data/rustnarok-client
+  arguments: []
+  exit_on_success: true
+
+setup:
+  path: /app/bin/friheim-fetch-data
+  arguments: ["--dest", "game-data", "--patch-manifest-url", "http://127.0.0.1:18767/manifest.json", "--patch-pubkey", "46042e510db7a777c4acceda03d4f8924f4a1135fce6dcfe27370ba31e13b0ea"]
+  exit_on_success: false
+
+web:
+  index_url: http://127.0.0.1:18767/index.html
+  preferred_patch_server: Friheim Patch Server (local test)
+  patch_servers:
+    - name: Friheim Patch Server (local test)
+      plist_url: http://127.0.0.1:18767/plist.txt
+      patch_url: http://127.0.0.1:18767/data/
+
+client:
+  default_grf_name: friheim.grf
+
+patching:
+  in_place: true
+  check_integrity: true
+  create_grf: true

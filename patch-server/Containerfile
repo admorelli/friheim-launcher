@@ -1,0 +1,17 @@
+# Friheim patch server image: static Friheim files only.
+# The served volume is mounted read-only at runtime; the signing key
+# is never in this image. Base is the same Ubuntu already used for
+# Friheim builds, with the system Python (stdlib only, no pip deps).
+FROM docker.io/library/ubuntu:22.04
+RUN apt-get update -qq \
+    && apt-get install -y -qq --no-install-recommends python3 curl \
+    && rm -rf /var/lib/apt/lists/*
+COPY server.py /usr/local/bin/friheim-patch-server
+RUN chmod 755 /usr/local/bin/friheim-patch-server \
+    && mkdir -p /srv/friheim
+ENV FRIHEIM_PATCH_ROOT=/srv/friheim FRIHEIM_PATCH_PORT=8080
+EXPOSE 8080
+USER nobody
+HEALTHCHECK --interval=10s --timeout=3s --retries=3 \
+    CMD curl -fsS http://127.0.0.1:8080/healthz || exit 1
+ENTRYPOINT ["python3", "/usr/local/bin/friheim-patch-server"]

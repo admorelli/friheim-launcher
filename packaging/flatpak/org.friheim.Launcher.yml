@@ -1,0 +1,58 @@
+# Friheim Launcher (patcher) Flatpak.
+#
+# app-id org.friheim.Launcher: the installable pack is the launcher only
+# (decision 2026-12-25); the game client and game data are downloaded in
+# parallel during Setup, never bundled. org.friheim.MidgardPure remains
+# the client app-id.
+#
+# Runtime: org.gnome.Platform carries GTK3 + WebKitGTK, which the
+# freedesktop runtime does not. The rpatchur GUI uses wry/tao on
+# libwebkit2gtk-4.1 / libsoup-3 (ported from web-view 0.7, which linked
+# the removed webkit2gtk-4.0 ABI), so a current GNOME runtime works.
+app-id: org.friheim.Launcher
+runtime: org.gnome.Platform
+runtime-version: '50'
+sdk: org.gnome.Sdk
+command: friheim-launcher
+finish-args:
+  # Patch/data downloads and the embedded web UI.
+  - --share=network
+  # X11 shared memory for the GTK/WebKit window.
+  - --share=ipc
+  # Display: Wayland first, X11 fallback.
+  - --socket=wayland
+  - --socket=fallback-x11
+  # GPU for WebKit compositing and, later, the downloaded client.
+  - --device=dri
+  # No --filesystem=home: install/data live in the app sandbox data dir
+  # (~/.var/app/org.friheim.Launcher/data/friheim). Revisit only if a
+  # user-chosen install folder is required.
+modules:
+  - name: friheim-launcher
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 rpatchur /app/bin/rpatchur
+      - install -Dm755 friheim-fetch-data /app/bin/friheim-fetch-data
+      - install -Dm755 mkpatch /app/bin/mkpatch
+      - install -Dm755 friheim-launcher /app/bin/friheim-launcher
+      - install -Dm644 rpatchur.yml /app/share/friheim/rpatchur.yml
+      - install -Dm644 game-data-manifest.toml /app/share/friheim/game-data-manifest.toml
+      - install -Dm644 org.friheim.Launcher.desktop /app/share/applications/org.friheim.Launcher.desktop
+      - install -Dm644 org.friheim.Launcher.png /app/share/icons/hicolor/256x256/apps/org.friheim.Launcher.png
+    sources:
+      - type: file
+        path: rpatchur
+      - type: file
+        path: friheim-fetch-data
+      - type: file
+        path: mkpatch
+      - type: file
+        path: friheim-launcher
+      - type: file
+        path: rpatchur.yml
+      - type: file
+        path: game-data-manifest.toml
+      - type: file
+        path: org.friheim.Launcher.desktop
+      - type: file
+        path: org.friheim.Launcher.png

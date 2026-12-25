@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Friheim Launcher
+Comment=Friheim — Midgard Pure launcher and patcher (free, no pay-to-win)
+Exec=friheim-launcher
+Icon=org.friheim.Launcher
+Categories=Game;RolePlaying;
+Terminal=false
