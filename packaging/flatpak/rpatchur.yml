@@ -6,15 +6,15 @@
 # game data is never bundled or hosted by Friheim.
 
 window:
-  title: Friheim — Midgard Pure
-  width: 780
-  height: 640
+  title: Friheim
+  width: 1120
+  height: 720
   resizable: true
 
 play:
   path: game-data/rustnarok-client
   arguments: []
-  exit_on_success: true
+  # Launcher hides while the game runs and returns on exit.
 
 setup:
   path: /app/bin/friheim-fetch-data
@@ -24,6 +24,28 @@ setup:
 web:
   # Launcher account sign-in API. HTTPS in production; loopback HTTP is local-test only.
   api_url: http://127.0.0.1:18773
+  # Single launcher, single client: pick a realm here. Accounts,
+  # characters and rates are isolated per realm; no transfers.
+  realms:
+    - id: pure
+      name: Midgard Pure
+      rates: "3x EXP \u00b7 2x drops \u00b7 1x cards"
+      api_url: http://127.0.0.1:18773
+      login_server: 127.0.0.1:6900
+    - id: swift
+      name: Midgard Swift
+      rates: "10x EXP \u00b7 5x drops \u00b7 3x cards"
+      api_url: http://127.0.0.1:18774
+      login_server: 127.0.0.1:26900
+    - id: storm
+      name: Midgard Storm
+      rates: "50x EXP \u00b7 10x drops \u00b7 5x cards"
+      api_url: http://127.0.0.1:18775
+      login_server: 127.0.0.1:36900
+  # Launcher auto-update: signed release manifest (HTTPS in production;
+  # loopback HTTP is local-test only). No manual reinstall after bootstrap.
+  self_update_url: http://127.0.0.1:18767/launcher-release.json
+  self_update_pubkey: 46042e510db7a777c4acceda03d4f8924f4a1135fce6dcfe27370ba31e13b0ea
   index_url: http://127.0.0.1:18767/index.html
   preferred_patch_server: Friheim Patch Server (local test)
   patch_servers:

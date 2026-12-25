@@ -8,25 +8,48 @@ use std::sync::{Arc, Mutex};
 use crate::auth;
 use crate::messages;
 use crate::patcher::{get_patcher_name, PatcherCommand, PatcherConfiguration};
-use crate::process::{executable_dir, start_executable, start_executable_in};
+use crate::process::{
+    clear_game_pid, executable_dir, spawn_executable_in_env, start_executable,
+};
 use anyhow::{Context, Result};
 use serde::Deserialize;
 use serde_json::Value;
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoop, EventLoopBuilder, EventLoopProxy};
-use tao::window::WindowBuilder;
+use tao::window::{Icon, WindowBuilder};
 use tinyfiledialogs as tfd;
 use wry::WebViewBuilder;
 
 #[cfg(target_os = "linux")]
-use tao::platform::unix::WindowExtUnix;
+use tao::platform::unix::{EventLoopBuilderExtUnix, WindowExtUnix};
 #[cfg(target_os = "linux")]
 use wry::WebViewBuilderExtUnix;
 
 /// Embedded Friheim index page, used until a real patch server exists.
 /// Our own HTML/CSS/JS only; no third-party game assets.
 const FRIHEIM_INDEX_HTML: &str = include_str!("../assets/friheim-index.html");
+
+/// Friheim icon A (dark + light variants), embedded so the window and
+/// taskbar always carry the brand even before the Flatpak desktop icon
+/// is refreshed. Raw RGBA generated from assets/friheim-icon*-256.png.
+const FRIHEIM_ICON_RGBA: &[u8] = include_bytes!("../../assets/friheim-icon-256.rgba");
+const FRIHEIM_ICON_LIGHT_RGBA: &[u8] =
+    include_bytes!("../../assets/friheim-icon-light-256.rgba");
+
+fn friheim_window_icon() -> Option<Icon> {
+    // Light variant when the desktop prefers a light theme.
+    let light = std::env::var("GTK_THEME")
+        .map(|t| !t.to_lowercase().contains("dark"))
+        .unwrap_or(false)
+        && std::env::var_os("FRIHEIM_LIGHT_ICON").is_some();
+    let rgba = if light {
+        FRIHEIM_ICON_LIGHT_RGBA
+    } else {
+        FRIHEIM_ICON_RGBA
+    };
+    Icon::from_rgba(rgba.to_vec(), 256, 256).ok()
+}
 
 /// The placeholder (or empty) index URL means: show the embedded page.
 fn is_local_index(index_url: &str) -> bool {
@@ -38,6 +61,8 @@ fn is_local_index(index_url: &str) -> bool {
 pub enum UiEvent {
     Eval(String),
     SetPatchInProgress(bool),
+    GameStarted,
+    GameExited,
     Exit,
 }
 
@@ -102,6 +127,11 @@ pub struct WebViewUserData {
     patcher_config: PatcherConfiguration,
     patching_thread_tx: flume::Sender<PatcherCommand>,
     patching_in_progress: bool,
+    patch_check_in_progress: bool,
+    /// True from the moment Play is accepted (ticket request) until
+    /// the game client exits. Guards against duplicate Play clicks,
+    /// duplicate game instances and updates while the game runs.
+    game_running: bool,
 }
 impl WebViewUserData {
     pub fn new(
@@ -112,6 +142,8 @@ impl WebViewUserData {
             patcher_config,
             patching_thread_tx,
             patching_in_progress: false,
+            patch_check_in_progress: false,
+            game_running: false,
         }
     }
 }
@@ -135,11 +167,51 @@ impl UiContext {
     fn exit(&self) {
         let _ = self.proxy.send_event(UiEvent::Exit);
     }
+    /// Atomically claims the single game slot. Returns false when a
+    /// launch is already in flight or the game is already running.
+    fn claim_game_launch(&self) -> bool {
+        let mut data = self.data.lock().unwrap();
+        if data.game_running {
+            false
+        } else {
+            data.game_running = true;
+            true
+        }
+    }
+    fn release_game_launch(&self) {
+        self.data.lock().unwrap().game_running = false;
+    }
+    fn game_running(&self) -> bool {
+        self.data.lock().unwrap().game_running
+    }
+    fn patching_in_progress(&self) -> bool {
+        self.data.lock().unwrap().patching_in_progress
+    }
+    /// Claims the single periodic patch-check slot. Returns false
+    /// while the game, a full update, or another check is running:
+    /// metadata checks never compete with play or installation.
+    fn claim_patch_check(&self) -> bool {
+        let mut data = self.data.lock().unwrap();
+        if data.game_running || data.patching_in_progress || data.patch_check_in_progress {
+            false
+        } else {
+            data.patch_check_in_progress = true;
+            true
+        }
+    }
+    fn release_patch_check(&self) {
+        self.data.lock().unwrap().patch_check_in_progress = false;
+    }
 }
 
 /// Creates the event loop whose proxy the patching thread reports through.
 pub fn build_event_loop() -> EventLoop<UiEvent> {
-    EventLoopBuilder::<UiEvent>::with_user_event().build()
+    {
+        let mut builder = EventLoopBuilder::<UiEvent>::with_user_event();
+        #[cfg(target_os = "linux")]
+        builder.with_app_id("org.friheim.Launcher");
+        builder.build()
+    }
 }
 
 /// Runs the launcher window until the user exits or closes it.
@@ -162,16 +234,18 @@ pub fn run_ui(
     };
     // The Friheim page needs room for realms, status, account and a
     // permanently visible Play footer. Older configs asked for
-    // 780x580 and hid Play below the fold; clamp up and always allow
+    // 780x640 and hid Play below the fold; clamp up and always allow
     // resizing so the native close button remains the only close.
-    let width = width.max(780);
-    let height = height.max(640);
+    let width = width.max(1120);
+    let height = height.max(720);
     let _ = resizable;
-    let window = WindowBuilder::new()
+    let window_builder = WindowBuilder::new()
         .with_title(title)
+        .with_window_icon(friheim_window_icon())
         .with_inner_size(LogicalSize::new(width as f64, height as f64))
-        .with_min_inner_size(LogicalSize::new(680.0, 560.0))
-        .with_resizable(true)
+        .with_min_inner_size(LogicalSize::new(880.0, 600.0))
+        .with_resizable(true);
+    let window = window_builder
         .build(&event_loop)
         .context("Failed to build the launcher window")?;
 
@@ -222,20 +296,43 @@ pub fn run_ui(
                     data.patching_in_progress = value;
                 }
             }
-            Event::UserEvent(UiEvent::Exit) => {
-                if let Ok(data) = data.lock() {
-                    let _ = data.patching_thread_tx.try_send(PatcherCommand::Quit);
+            Event::UserEvent(UiEvent::GameStarted) => {
+                // The game owns the screen now; the launcher process
+                // stays alive hidden so it can come back on exit.
+                window.set_visible(false);
+            }
+            Event::UserEvent(UiEvent::GameExited) => {
+                window.set_minimized(false);
+                window.set_visible(true);
+                window.set_focus();
+                if let Err(e) = webview.evaluate_script("friheimGameExited()") {
+                    log::warn!("Failed to evaluate UI script: {}.", e);
                 }
-                *control_flow = ControlFlow::Exit;
+            }
+            Event::UserEvent(UiEvent::Exit) => {
+                if data.lock().map(|d| d.game_running).unwrap_or(false) {
+                    // Never orphan a running game: closing the
+                    // launcher while playing just hides it again.
+                    window.set_visible(false);
+                } else {
+                    if let Ok(data) = data.lock() {
+                        let _ = data.patching_thread_tx.try_send(PatcherCommand::Quit);
+                    }
+                    *control_flow = ControlFlow::Exit;
+                }
             }
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..
             } => {
-                if let Ok(data) = data.lock() {
-                    let _ = data.patching_thread_tx.try_send(PatcherCommand::Quit);
+                if data.lock().map(|d| d.game_running).unwrap_or(false) {
+                    window.set_visible(false);
+                } else {
+                    if let Ok(data) = data.lock() {
+                        let _ = data.patching_thread_tx.try_send(PatcherCommand::Quit);
+                    }
+                    *control_flow = ControlFlow::Exit;
                 }
-                *control_flow = ControlFlow::Exit;
             }
             _ => {}
         }
@@ -247,10 +344,13 @@ fn handle_ipc(ctx: &UiContext, arg: &str) {
         "friheim_status" => send_friheim_status(ctx),
         "auth_status" => handle_auth_status(ctx),
         "auth_logout" => handle_auth_logout(ctx),
+        "panel_data" => handle_panel_data(ctx),
+        "news_data" => handle_news_data(ctx),
         "play" => handle_play(ctx),
         "setup" => handle_setup(ctx),
         "exit" => handle_exit(ctx),
         "start_update" => handle_start_update(ctx),
+        "periodic_patch_check" => handle_periodic_patch_check(ctx),
         "cancel_update" => handle_cancel_update(ctx),
         "reset_cache" => handle_reset_cache(ctx),
         "manual_patch" => handle_manual_patch(ctx),
@@ -273,9 +373,23 @@ fn send_friheim_status(ctx: &UiContext) {
         .find(|w| w[0] == "--dest")
         .map(|w| w[1].clone())
         .unwrap_or_else(|| "game-data".to_string());
+    let update_status = std::fs::read_to_string("launcher-payload/update-status.json")
+        .ok()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
+    let realm = selected_realm(ctx);
+    let realms: Vec<serde_json::Value> = realm_list(ctx)
+        .iter()
+        .map(|r| serde_json::json!({"id": r.id, "name": r.name, "rates": r.rates}))
+        .collect();
     let status = serde_json::json!({
+        "realms": realms,
+        "realm": realm.id,
+        "realmName": realm.name,
         "clientExists": Path::new(&play_path).exists(),
         "dataExists": Path::new(&dest).join("data.grf").exists(),
+        "launcherVersion": std::env::var("FRIHEIM_LAUNCHER_VERSION")
+            .unwrap_or_else(|_| env!("CARGO_PKG_VERSION").to_string()),
+        "launcherUpdate": update_status,
     });
     ctx.eval(&format!("friheimStatus({})", status));
 }
@@ -284,14 +398,31 @@ fn friheim_error(ctx: &UiContext, msg: &str) {
     ctx.eval(&format!("friheimError({})", js_string(msg)));
 }
 
+/// Play/ticket/launch failures: toast only, keep the verified-ready
+/// update state instead of marking the update itself as failed.
+fn friheim_play_error(ctx: &UiContext, msg: &str) {
+    ctx.eval(&format!("friheimPlayError({})", js_string(msg)));
+}
+
 /// Opens the configured game client with the configured arguments.
 ///
 /// This function can create elevated processes on Windows with UAC activated.
 fn handle_play(ctx: &UiContext) {
+    if ctx.patching_in_progress() {
+        friheim_play_error(ctx, "Wait for the update to finish before playing.");
+        return;
+    }
+    // One game instance only: claim the slot before asking for a
+    // ticket so double-clicks cannot mint two tickets/clients.
+    if !ctx.claim_game_launch() {
+        friheim_play_error(ctx, "The game is already running.");
+        return;
+    }
     // Friheim: Play requires launcher sign-in. The API issues a
     // two-minute single-use ticket; the client never sees a password.
     let ctx = ctx.clone();
-    let api_url = api_url(&ctx);
+    let realm = selected_realm(&ctx);
+    let api_url = realm.api_url.clone();
     thread::spawn(move || {
         let runtime = match tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -299,11 +430,12 @@ fn handle_play(ctx: &UiContext) {
         {
             Ok(runtime) => runtime,
             Err(_) => {
-                friheim_error(&ctx, "Account service unavailable.");
+                ctx.release_game_launch();
+                friheim_play_error(&ctx, "Account service unavailable.");
                 return;
             }
         };
-        match runtime.block_on(auth::game_ticket(&api_url)) {
+        match runtime.block_on(auth::game_ticket(&realm.id, &api_url)) {
             Ok((username, ticket)) => {
                 let client_exe = ctx
                     .data
@@ -317,7 +449,8 @@ fn handle_play(ctx: &UiContext) {
                     .unwrap_or_else(|| PathBuf::from("."))
                     .join(".friheim-ticket");
                 if let Err(error) = write_ticket_file(&ticket_path, &username, &ticket) {
-                    friheim_error(&ctx, &format!("Could not prepare game sign-in: {error}"));
+                    ctx.release_game_launch();
+                    friheim_play_error(&ctx, &format!("Could not prepare game sign-in: {error}"));
                     return;
                 }
                 let client_arguments = ctx
@@ -328,9 +461,14 @@ fn handle_play(ctx: &UiContext) {
                     .play
                     .arguments
                     .clone();
-                start_game_client(&ctx, &client_arguments);
+                if !start_game_client(&ctx, &client_arguments, &realm.login_server) {
+                    ctx.release_game_launch();
+                }
             }
-            Err(error) => friheim_error(&ctx, &error.to_string()),
+            Err(error) => {
+                ctx.release_game_launch();
+                friheim_play_error(&ctx, &error.to_string());
+            }
         }
     });
 }
@@ -351,10 +489,22 @@ fn write_ticket_file(path: &Path, username: &str, ticket: &str) -> Result<()> {
 /// the page, so the user sees progress and honest errors instead of a
 /// silent spawn. Other setup programs keep the legacy spawn behaviour.
 fn handle_setup(ctx: &UiContext) {
+    if ctx.patching_in_progress() {
+        friheim_error(ctx, "An update is already in progress.");
+        return;
+    }
+    if ctx.game_running() {
+        friheim_error(ctx, "Close the game before repairing or reinstalling.");
+        return;
+    }
     let (setup_exe, setup_arguments, exit_on_success) = {
         let data = ctx.data.lock().unwrap();
         (
-            data.patcher_config.setup.path.clone(),
+            // Self-updated payload tools win over the bundled bootstrap.
+            std::env::var("FRIHEIM_FETCH_DATA")
+                .ok()
+                .filter(|path| Path::new(path).is_file())
+                .unwrap_or_else(|| data.patcher_config.setup.path.clone()),
             data.patcher_config.setup.arguments.clone(),
             data.patcher_config.setup.exit_on_success.unwrap_or(false),
         )
@@ -430,8 +580,53 @@ fn handle_exit(ctx: &UiContext) {
     ctx.exit();
 }
 
+/// Lightweight periodic patch check. The page schedules this every
+/// 30 seconds while idle (with offline backoff); Rust re-checks the
+/// game/update guards here so a stale timer can never start network
+/// work under a running game or a full update. Only verified metadata
+/// is read — a changed fingerprint asks the page to run the existing
+/// full update flow.
+fn handle_periodic_patch_check(ctx: &UiContext) {
+    if !ctx.claim_patch_check() {
+        ctx.eval("friheimPatchCheck({state:'skipped'})");
+        return;
+    }
+    let config = ctx.data.lock().unwrap().patcher_config.clone();
+    let ctx = ctx.clone();
+    thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build();
+        let payload = match runtime {
+            Ok(runtime) => match runtime.block_on(crate::patch_check::check_for_patches(&config)) {
+                Ok(check) => serde_json::json!({
+                    "state": "ok",
+                    "fingerprint": check.fingerprint,
+                    "manifestVersion": check.manifest_version,
+                    "patchCount": check.patch_count,
+                }),
+                Err(error) => {
+                    log::warn!("Periodic patch check unavailable: {error:#}");
+                    serde_json::json!({ "state": "unavailable" })
+                }
+            },
+            Err(error) => {
+                log::warn!("Periodic patch check runtime failed: {error}");
+                serde_json::json!({ "state": "unavailable" })
+            }
+        };
+        ctx.release_patch_check();
+        ctx.eval(&format!("friheimPatchCheck({payload})"));
+    });
+}
+
 /// Starts the patching task/thread.
 fn handle_start_update(ctx: &UiContext) {
+    if ctx.game_running() {
+        // Updates never run under a live game client.
+        ctx.eval("notificationInProgress()");
+        return;
+    }
     // No real patch server yet: never chase placeholder URLs.
     let placeholder = ctx
         .data
@@ -491,6 +686,10 @@ fn handle_reset_cache(_ctx: &UiContext) {
 
 /// Asks the user to provide a patch file to apply
 fn handle_manual_patch(ctx: &UiContext) {
+    if ctx.game_running() {
+        ctx.eval("notificationInProgress()");
+        return;
+    }
     // Patching is already in progress, abort.
     if ctx.data.lock().unwrap().patching_in_progress {
         ctx.eval("notificationInProgress()");
@@ -530,6 +729,7 @@ fn handle_json_request(ctx: &UiContext, request: &str) {
                 let function_params = json_req["parameters"].clone();
                 match function_name {
                     "auth_login" => handle_auth_login(ctx, function_params),
+                    "realm_select" => handle_realm_select(ctx, function_params),
                     "open_url" => handle_open_url(function_params),
                     _ => {
                         log::error!("Unknown function '{}'", function_name);
@@ -549,16 +749,84 @@ struct AuthLoginParameters {
     password: String,
 }
 
-fn api_url(ctx: &UiContext) -> String {
-    ctx.data
-        .lock()
-        .unwrap()
+/// Realms from config. Older installed configs may predate realms
+/// or list only Pure; on the local test stack (loopback Pure API)
+/// complete the Pure/Swift/Storm trio so the selector always shows
+/// all three. Production configs list realms explicitly and are
+/// respected as-is.
+fn realm_list(ctx: &UiContext) -> Vec<crate::patcher::config::RealmConfiguration> {
+    let data = ctx.data.lock().unwrap();
+    let mut realms = data.patcher_config.web.realms.clone();
+    let api_url = data
         .patcher_config
         .web
         .api_url
         .clone()
-        .unwrap_or_else(|| "http://127.0.0.1:18773".to_string())
+        .unwrap_or_else(|| "http://127.0.0.1:18773".to_string());
+    let local = api_url.contains("127.0.0.1:18773")
+        || realms.iter().any(|r| r.api_url.contains("127.0.0.1:18773"));
+    if !local {
+        if realms.is_empty() {
+            realms.push(crate::patcher::config::RealmConfiguration {
+                id: "pure".to_string(),
+                name: "Midgard Pure".to_string(),
+                rates: "3x EXP".to_string(),
+                api_url,
+                login_server: "127.0.0.1:6900".to_string(),
+            });
+        }
+        return realms;
+    }
+    let realm = |id: &str, name: &str, rates: &str, api: &str, login: &str| {
+        crate::patcher::config::RealmConfiguration {
+            id: id.to_string(),
+            name: name.to_string(),
+            rates: rates.to_string(),
+            api_url: api.to_string(),
+            login_server: login.to_string(),
+        }
+    };
+    for fallback in [
+        realm("pure", "Midgard Pure", "3x EXP \u{b7} 2x drops \u{b7} 1x cards", &api_url, "127.0.0.1:6900"),
+        realm("swift", "Midgard Swift", "10x EXP \u{b7} 5x drops \u{b7} 3x cards", "http://127.0.0.1:18774", "127.0.0.1:26900"),
+        realm("storm", "Midgard Storm", "50x EXP \u{b7} 10x drops \u{b7} 5x cards", "http://127.0.0.1:18775", "127.0.0.1:36900"),
+    ] {
+        if !realms.iter().any(|r| r.id == fallback.id) {
+            realms.push(fallback);
+        }
+    }
+    realms.sort_by_key(|r| match r.id.as_str() {
+        "pure" => 0,
+        "swift" => 1,
+        "storm" => 2,
+        _ => 3,
+    });
+    realms
 }
+
+const REALM_FILE: &str = ".friheim-realm";
+
+fn selected_realm(ctx: &UiContext) -> crate::patcher::config::RealmConfiguration {
+    let realms = realm_list(ctx);
+    let stored = fs::read_to_string(REALM_FILE)
+        .map(|t| t.trim().to_string())
+        .unwrap_or_default();
+    realms
+        .iter()
+        .find(|r| r.id == stored)
+        .cloned()
+        .unwrap_or_else(|| realms[0].clone())
+}
+
+fn handle_realm_select(ctx: &UiContext, parameters: Value) {
+    let wanted = parameters["realm"].as_str().unwrap_or_default().to_string();
+    if realm_list(ctx).iter().any(|r| r.id == wanted) {
+        let _ = fs::write(REALM_FILE, format!("{wanted}\n"));
+    }
+    send_friheim_status(ctx);
+    handle_auth_status(ctx);
+}
+
 
 fn send_auth(ctx: &UiContext, username: Option<&str>, error: Option<&str>) {
     let payload = serde_json::json!({
@@ -577,7 +845,8 @@ fn handle_auth_login(ctx: &UiContext, parameters: Value) {
         }
     };
     let ctx = ctx.clone();
-    let api_url = api_url(&ctx);
+    let realm = selected_realm(&ctx);
+    let api_url = realm.api_url.clone();
     thread::spawn(move || {
         let runtime = match tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -589,7 +858,7 @@ fn handle_auth_login(ctx: &UiContext, parameters: Value) {
                 return;
             }
         };
-        match runtime.block_on(auth::login(&api_url, &params.username, &params.password)) {
+        match runtime.block_on(auth::login(&realm.id, &api_url, &params.username, &params.password)) {
             Ok(session) => send_auth(&ctx, Some(&session.username), None),
             Err(_) => send_auth(
                 &ctx,
@@ -602,14 +871,15 @@ fn handle_auth_login(ctx: &UiContext, parameters: Value) {
 
 fn handle_auth_status(ctx: &UiContext) {
     let ctx = ctx.clone();
-    let api_url = api_url(&ctx);
+    let realm = selected_realm(&ctx);
+    let api_url = realm.api_url.clone();
     thread::spawn(move || {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build();
         let session = runtime
             .ok()
-            .and_then(|runtime| runtime.block_on(auth::current_account(&api_url)));
+            .and_then(|runtime| runtime.block_on(auth::current_account(&realm.id, &api_url)));
         send_auth(
             &ctx,
             session.as_ref().map(|session| session.username.as_str()),
@@ -620,17 +890,57 @@ fn handle_auth_status(ctx: &UiContext) {
 
 fn handle_auth_logout(ctx: &UiContext) {
     let ctx = ctx.clone();
-    let api_url = api_url(&ctx);
+    let realm = selected_realm(&ctx);
+    let api_url = realm.api_url.clone();
     thread::spawn(move || {
         if let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
         {
-            runtime.block_on(auth::logout(&api_url));
+            runtime.block_on(auth::logout(&realm.id, &api_url));
         } else {
-            auth::clear_session();
+            auth::clear_session(&realm.id);
         }
         send_auth(&ctx, None, None);
+    });
+}
+
+fn handle_panel_data(ctx: &UiContext) {
+    let ctx = ctx.clone();
+    let realm = selected_realm(&ctx);
+    let api_url = realm.api_url.clone();
+    thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build();
+        let payload = match runtime {
+            Ok(runtime) => runtime
+                .block_on(auth::panel_data(&realm.id, &api_url))
+                .unwrap_or_else(|_| serde_json::json!({ "error": "panel_unavailable" })),
+            Err(_) => serde_json::json!({ "error": "panel_unavailable" }),
+        };
+        ctx.eval(&format!("friheimPanel({})", payload));
+    });
+}
+
+/// News/devlog from the selected realm's public API. Offline or a
+/// dead API yields an honest error payload; the page says so and
+/// Play/update state is untouched.
+fn handle_news_data(ctx: &UiContext) {
+    let ctx = ctx.clone();
+    let realm = selected_realm(&ctx);
+    let api_url = realm.api_url.clone();
+    thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build();
+        let payload = match runtime {
+            Ok(runtime) => runtime
+                .block_on(auth::news(&api_url))
+                .unwrap_or_else(|_| serde_json::json!({ "error": "news_unavailable" })),
+            Err(_) => serde_json::json!({ "error": "news_unavailable" }),
+        };
+        ctx.eval(&format!("friheimNews({})", payload));
     });
 }
 
@@ -654,32 +964,58 @@ fn handle_open_url(parameters: Value) {
     }
 }
 
-fn start_game_client(ctx: &UiContext, client_arguments: &[String]) {
-    let (client_exe, exit_on_success) = {
-        let data = ctx.data.lock().unwrap();
-        (
-            data.patcher_config.play.path.clone(),
-            data.patcher_config.play.exit_on_success.unwrap_or(true),
-        )
-    };
+/// Starts the game client and keeps the launcher alive hidden until
+/// the game exits, then restores the launcher window with Play ready
+/// again. Returns false when the client did not start (the caller
+/// releases the single-game slot).
+fn start_game_client(ctx: &UiContext, client_arguments: &[String], login_server: &str) -> bool {
+    let client_exe = ctx
+        .data
+        .lock()
+        .unwrap()
+        .patcher_config
+        .play
+        .path
+        .clone();
     if !Path::new(&client_exe).exists() {
-        friheim_error(ctx, messages::CLIENT_NOT_INSTALLED);
-        return;
+        friheim_play_error(ctx, messages::CLIENT_NOT_INSTALLED);
+        return false;
     }
     // The client loads data.grf and friends relative to its own folder.
     let client_directory = executable_dir(&client_exe);
-    match start_executable_in(&client_exe, client_arguments, client_directory.as_deref()) {
-        Ok(success) => {
-            if success {
-                log::trace!("Client started");
-                if exit_on_success {
-                    ctx.exit();
+    match spawn_executable_in_env(
+        &client_exe,
+        client_arguments,
+        client_directory.as_deref(),
+        &[("RUSTNAROK_CLIENT_SERVER", login_server)],
+    ) {
+        Ok(Some(process)) => {
+            log::info!("Game client started (pid {:?}); launcher hidden", process.pid());
+            ctx.eval("friheimGameStarted()");
+            let _ = ctx.proxy.send_event(UiEvent::GameStarted);
+            // Waiter thread: owns the child, clears the self-update
+            // PID record and brings the launcher back on exit.
+            let ctx = ctx.clone();
+            thread::spawn(move || {
+                let pid = process.pid();
+                match process.wait() {
+                    Ok(status) => log::info!("Game client exited: {status:?}"),
+                    Err(e) => log::warn!("Failed waiting for game client: {e}"),
                 }
-            }
+                clear_game_pid(pid);
+                ctx.release_game_launch();
+                let _ = ctx.proxy.send_event(UiEvent::GameExited);
+            });
+            true
+        }
+        Ok(None) => {
+            friheim_play_error(ctx, "Could not start the client.");
+            false
         }
         Err(e) => {
             log::warn!("Failed to start client: {}", e);
-            friheim_error(ctx, &messages::could_not_start_client(e));
+            friheim_play_error(ctx, &messages::could_not_start_client(e));
+            false
         }
     }
 }

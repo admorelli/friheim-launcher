@@ -15,6 +15,17 @@ use anyhow::{anyhow, Context, Result};
 use serde::{Deserialize, Serialize};
 
 const SESSION_FILE: &str = ".friheim-session.json";
+
+/// Session file per realm: accounts are isolated per realm, so a
+/// Pure session must never be presented to the Swift/Storm API.
+fn session_file(realm: &str) -> PathBuf {
+    let safe: String = realm.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
+    if safe.is_empty() || safe == "pure" {
+        PathBuf::from(SESSION_FILE)
+    } else {
+        PathBuf::from(format!(".friheim-session-{safe}.json"))
+    }
+}
 const COOKIE_NAME: &str = "friheim_panel";
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -38,28 +49,28 @@ pub fn validate_api_url(raw: &str) -> Result<String> {
     Ok(raw.trim().trim_end_matches('/').to_string())
 }
 
-fn session_path() -> PathBuf {
-    PathBuf::from(SESSION_FILE)
+fn session_path(realm: &str) -> PathBuf {
+    session_file(realm)
 }
 
-pub fn load_session() -> Option<LauncherSession> {
-    let text = fs::read_to_string(session_path()).ok()?;
+pub fn load_session(realm: &str) -> Option<LauncherSession> {
+    let text = fs::read_to_string(session_path(realm)).ok()?;
     serde_json::from_str(&text).ok()
 }
 
-pub fn save_session(session: &LauncherSession) -> Result<()> {
+pub fn save_session(realm: &str, session: &LauncherSession) -> Result<()> {
     let text = serde_json::to_string(session)?;
-    fs::write(session_path(), text).context("Could not store the launcher session")?;
+    fs::write(session_path(realm), text).context("Could not store the launcher session")?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(session_path(), fs::Permissions::from_mode(0o600))?;
+        fs::set_permissions(session_path(realm), fs::Permissions::from_mode(0o600))?;
     }
     Ok(())
 }
 
-pub fn clear_session() {
-    let _ = fs::remove_file(session_path());
+pub fn clear_session(realm: &str) {
+    let _ = fs::remove_file(session_path(realm));
 }
 
 pub fn parse_session_cookie(set_cookie: &str) -> Option<String> {
@@ -81,7 +92,7 @@ fn client() -> Result<reqwest::Client> {
         .context("Could not build the Friheim API client")
 }
 
-pub async fn login(api_url: &str, username: &str, password: &str) -> Result<LauncherSession> {
+pub async fn login(realm: &str, api_url: &str, username: &str, password: &str) -> Result<LauncherSession> {
     let base = validate_api_url(api_url)?;
     let response = client()?
         .post(format!("{base}/api/auth/login"))
@@ -112,12 +123,12 @@ pub async fn login(api_url: &str, username: &str, password: &str) -> Result<Laun
         .unwrap_or(username)
         .to_string();
     let session = LauncherSession { username, token };
-    save_session(&session)?;
+    save_session(realm, &session)?;
     Ok(session)
 }
 
-pub async fn current_account(api_url: &str) -> Option<LauncherSession> {
-    let session = load_session()?;
+pub async fn current_account(realm: &str, api_url: &str) -> Option<LauncherSession> {
+    let session = load_session(realm)?;
     let base = validate_api_url(api_url).ok()?;
     let response = client()
         .ok()?
@@ -129,13 +140,13 @@ pub async fn current_account(api_url: &str) -> Option<LauncherSession> {
     if response.status().is_success() {
         Some(session)
     } else {
-        clear_session();
+        clear_session(realm);
         None
     }
 }
 
-pub async fn logout(api_url: &str) {
-    if let Some(session) = load_session() {
+pub async fn logout(realm: &str, api_url: &str) {
+    if let Some(session) = load_session(realm) {
         if let Ok(base) = validate_api_url(api_url) {
             if let Ok(client) = client() {
                 let _ = client
@@ -150,7 +161,87 @@ pub async fn logout(api_url: &str) {
             }
         }
     }
-    clear_session();
+    clear_session(realm);
+}
+
+/// Panel data for the launcher Panel view. The session token stays
+/// in Rust; only the API JSON (characters, allowance) reaches the
+/// page. The Auction House is not built yet, so the page renders
+/// its honest placeholder instead of fake listings.
+pub async fn panel_data(realm: &str, api_url: &str) -> Result<serde_json::Value> {
+    let base = validate_api_url(api_url)?;
+    let session = load_session(realm).ok_or_else(|| anyhow!("Not signed in"))?;
+    let client = client()?;
+    let mut out = serde_json::json!({});
+    for (key, path) in [
+        ("me", "/api/me"),
+        ("characters", "/api/me/characters"),
+        ("credits", "/api/me/credits"),
+    ] {
+        let response = client
+            .get(format!("{base}{path}"))
+            .header(reqwest::header::COOKIE, format!("{COOKIE_NAME}={}", session.token))
+            .send()
+            .await
+            .context("Account service unavailable")?;
+        if !response.status().is_success() {
+            return Err(anyhow!("Panel data unavailable"));
+        }
+        let text = response.text().await.context("Panel data unavailable")?;
+        let value: serde_json::Value =
+            serde_json::from_str(&text).context("Panel data unavailable")?;
+        out[key] = value;
+    }
+    Ok(out)
+}
+
+/// News/devlog for the launcher News view. Public API data: no
+/// session is sent. Items are capped and stripped to the fields the
+/// page renders, so a malformed payload can never flood the view;
+/// the page escapes every field before inserting it.
+pub async fn news(api_url: &str) -> Result<serde_json::Value> {
+    let base = validate_api_url(api_url)?;
+    let response = client()?
+        .get(format!("{base}/api/news"))
+        .send()
+        .await
+        .context("News unavailable")?;
+    if !response.status().is_success() {
+        return Err(anyhow!("News unavailable"));
+    }
+    let text = response.text().await.context("News unavailable")?;
+    let value: serde_json::Value =
+        serde_json::from_str(&text).context("News unavailable")?;
+    Ok(sanitize_news(&value))
+}
+
+fn sanitize_news(value: &serde_json::Value) -> serde_json::Value {
+    let items = value["items"].as_array().cloned().unwrap_or_default();
+    let items: Vec<serde_json::Value> = items
+        .iter()
+        .filter_map(|item| {
+            let title = item["title"].as_str()?.trim();
+            if title.is_empty() {
+                return None;
+            }
+            let field = |key: &str, max: usize| {
+                item[key]
+                    .as_str()
+                    .unwrap_or_default()
+                    .chars()
+                    .take(max)
+                    .collect::<String>()
+            };
+            Some(serde_json::json!({
+                "date": field("date", 32),
+                "tag": field("tag", 32),
+                "title": title.chars().take(200).collect::<String>(),
+                "body": field("body", 2000),
+            }))
+        })
+        .take(50)
+        .collect();
+    serde_json::json!({ "items": items })
 }
 
 #[cfg(test)]
@@ -166,6 +257,21 @@ mod tests {
     }
 
     #[test]
+    fn news_items_are_capped_and_stripped() {
+        let raw = serde_json::json!({"items": [
+            {"date": "2026-12-25", "tag": "devlog", "title": "Hello", "body": "World", "extra": 1},
+            {"title": "  "},
+            {"nope": true}
+        ]});
+        let clean = sanitize_news(&raw);
+        let items = clean["items"].as_array().unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["title"], "Hello");
+        assert!(items[0].get("extra").is_none());
+        assert_eq!(sanitize_news(&serde_json::json!({}))["items"].as_array().unwrap().len(), 0);
+    }
+
+    #[test]
     fn parses_only_the_panel_session_cookie() {
         assert_eq!(
             parse_session_cookie("friheim_panel=abcdefghijklmnopqrstuvwxyz; Path=/; HttpOnly"),
@@ -176,8 +282,8 @@ mod tests {
     }
 }
 
-pub async fn game_ticket(api_url: &str) -> Result<(String, String)> {
-    let session = load_session().ok_or_else(|| anyhow!("Sign in first"))?;
+pub async fn game_ticket(realm: &str, api_url: &str) -> Result<(String, String)> {
+    let session = load_session(realm).ok_or_else(|| anyhow!("Sign in first"))?;
     let base = validate_api_url(api_url)?;
     let response = client()?
         .post(format!("{base}/api/auth/game-ticket"))
