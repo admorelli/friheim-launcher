@@ -42,6 +42,14 @@ web:
       rates: "50x EXP \u00b7 10x drops \u00b7 5x cards"
       api_url: http://127.0.0.1:18775
       login_server: 127.0.0.1:36900
+  # TLS gateway (local stack): the only game-facing route. Blue/green
+  # backends publish no direct ports; without this block Play dials the
+  # legacy login_server ports and fails to connect.
+  gateway:
+    login: 127.0.0.1:16901
+    char: 127.0.0.1:16902
+    map: 127.0.0.1:16903
+    pin: "08f10f83b9f24e03319ac78616e586de528b2a4e541cfe8fc01d346391ed7301"
   # Launcher auto-update: signed release manifest (HTTPS in production;
   # loopback HTTP is local-test only). No manual reinstall after bootstrap.
   self_update_url: http://127.0.0.1:18767/launcher-release.json
