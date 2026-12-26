@@ -58,8 +58,9 @@ pub struct WebConfiguration {
     #[serde(default)]
     pub realms: Vec<RealmConfiguration>,
     /// Friheim TLS gateway endpoints + certificate pin, shared by
-    /// every realm. Absent on older configs (plaintext development
-    /// or local-stack defaults; see `resolve_gateway`).
+    /// every realm. Absent on older configs: the local stack then
+    /// uses the built-in local gateway defaults, production stays
+    /// plaintext development (see `resolve_gateway`).
     #[serde(default)]
     pub gateway: Option<GatewayConfiguration>,
     /// Signed launcher release manifest for self-update. HTTPS in
@@ -94,10 +95,11 @@ pub struct RealmConfiguration {
 /// three gateway ports as "host:port"; `pin` is the SHA-256 hex of
 /// the gateway certificate DER, comma-separated while a rotation
 /// carries current + next. Realm backend addresses are never carried
-/// here. Absent means plaintext development through each realm's
-/// legacy `login_server`, except on the local stack where
-/// `FRIHEIM_GATEWAY_PIN` in the launcher environment switches Play to
-/// the local gateway defaults (see `resolve_gateway`).
+/// here. Absent on the local stack means the built-in local gateway
+/// defaults (older configs copied before the gateway existed keep
+/// working with no environment variable); absent in production
+/// means plaintext development through each realm's legacy
+/// `login_server` (see `resolve_gateway`).
 #[derive(Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct GatewayConfiguration {
     pub login: String,
@@ -107,9 +109,17 @@ pub struct GatewayConfiguration {
     pub pin: String,
 }
 
+/// SHA-256 pin of the Friheim local-stack gateway certificate, the
+/// same pin the Flatpak config template carries. Built in so a
+/// config copied before `web.gateway` existed migrates itself on
+/// the local stack instead of dialing the removed direct backend
+/// ports; `FRIHEIM_GATEWAY_PIN` overrides it for another local
+/// gateway certificate. Never used outside the local stack.
+pub const LOCAL_GATEWAY_PIN: &str =
+    "08f10f83b9f24e03319ac78616e586de528b2a4e541cfe8fc01d346391ed7301";
+
 impl GatewayConfiguration {
-    /// Local stack gateway ports; the pin still has to come from the
-    /// local gateway's certificate, so it is never defaulted.
+    /// Local stack gateway ports with the built-in local pin.
     pub fn local(pin: String) -> Self {
         Self {
             login: "127.0.0.1:16901".to_string(),
@@ -171,12 +181,12 @@ impl GatewayConfiguration {
 }
 
 /// Which gateway Play uses, if any. A configured `web.gateway` wins
-/// and must validate. On the local stack without one,
-/// `FRIHEIM_GATEWAY_PIN` in the launcher environment enables the
-/// local gateway defaults (endpoints overridable by the matching
-/// `FRIHEIM_GATEWAY_LOGIN`/`_CHAR`/`_MAP` variables); without a pin
-/// the local stack stays plaintext development, as before. Production
-/// configs carry `web.gateway` explicitly and get no defaults.
+/// and must validate. On the local stack without one (a config
+/// copied before the gateway existed), the built-in local gateway
+/// defaults apply with no environment variable needed; the pin and
+/// endpoints stay overridable by `FRIHEIM_GATEWAY_PIN` /
+/// `FRIHEIM_GATEWAY_LOGIN`/`_CHAR`/`_MAP`. Production configs carry
+/// `web.gateway` explicitly and get no defaults.
 pub fn resolve_gateway(
     configured: Option<GatewayConfiguration>,
     local_stack: bool,
@@ -189,9 +199,9 @@ pub fn resolve_gateway(
     if !local_stack {
         return Ok(None);
     }
-    let Some(pin) = env("FRIHEIM_GATEWAY_PIN").filter(|pin| !pin.trim().is_empty()) else {
-        return Ok(None);
-    };
+    let pin = env("FRIHEIM_GATEWAY_PIN")
+        .filter(|pin| !pin.trim().is_empty())
+        .unwrap_or_else(|| LOCAL_GATEWAY_PIN.to_string());
     let mut gateway = GatewayConfiguration::local(pin);
     if let Some(login) = env("FRIHEIM_GATEWAY_LOGIN").filter(|v| !v.trim().is_empty()) {
         gateway.login = login;
@@ -290,10 +300,15 @@ mod tests {
     }
 
     #[test]
-    fn local_stack_defaults_need_a_pin() {
-        // No pin: plaintext development, unchanged.
-        assert_eq!(resolve_gateway(None, true, env_from(&[])).unwrap(), None);
-        // Pin in the environment: local gateway defaults.
+    fn local_stack_defaults_migrate_old_configs() {
+        // Old config without web.gateway, no environment: built-in
+        // local gateway defaults, no manual pin needed.
+        let gateway = resolve_gateway(None, true, env_from(&[])).unwrap().unwrap();
+        assert_eq!(
+            gateway,
+            GatewayConfiguration::local(LOCAL_GATEWAY_PIN.to_string())
+        );
+        // Environment pin overrides the built-in local pin.
         let gateway = resolve_gateway(None, true, env_from(&[("FRIHEIM_GATEWAY_PIN", PIN)]))
             .unwrap()
             .unwrap();

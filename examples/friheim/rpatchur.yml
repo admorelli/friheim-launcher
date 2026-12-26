@@ -32,9 +32,10 @@ web:
   # every realm. login/char/map are the three gateway ports; pin is
   # the SHA-256 hex of the gateway certificate DER (comma-separated
   # current,next during rotation). On the local stack, leaving this
-  # out and setting FRIHEIM_GATEWAY_PIN in the launcher environment
-  # uses 127.0.0.1:16901/16902/16903; with neither, Play stays
-  # plaintext development through each realm's login_server below.
+  # out uses the built-in local gateway defaults
+  # (127.0.0.1:16901/16902/16903, pin overridable by
+  # FRIHEIM_GATEWAY_PIN); in production, leaving it out keeps Play
+  # on plaintext development through each realm's login_server.
   # gateway:
   #   login: gateway.example:16901
   #   char: gateway.example:16902

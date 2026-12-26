@@ -23,6 +23,10 @@ if ! grep -q "api_url:" "$DATA_DIR/rpatchur.yml"; then
   cp "$DATA_DIR/rpatchur.yml" "$DATA_DIR/rpatchur.yml.bak-before-auth"
   sed -i "/^web:/a\\  api_url: http://127.0.0.1:18773" "$DATA_DIR/rpatchur.yml"
 fi
+if ! grep -q "gateway:" "$DATA_DIR/rpatchur.yml"; then
+  cp "$DATA_DIR/rpatchur.yml" "$DATA_DIR/rpatchur.yml.bak-before-gateway"
+  sed -i "/^web:/a\\  gateway:\\n    login: 127.0.0.1:16901\\n    char: 127.0.0.1:16902\\n    map: 127.0.0.1:16903\\n    pin: \"08f10f83b9f24e03319ac78616e586de528b2a4e541cfe8fc01d346391ed7301\"" "$DATA_DIR/rpatchur.yml"
+fi
 if ! grep -q "self_update_url:" "$DATA_DIR/rpatchur.yml"; then
   cp "$DATA_DIR/rpatchur.yml" "$DATA_DIR/rpatchur.yml.bak-before-autoupdate"
   sed -i "/^web:/a\\  self_update_url: http://127.0.0.1:18767/launcher-release.json\n  self_update_pubkey: 46042e510db7a777c4acceda03d4f8924f4a1135fce6dcfe27370ba31e13b0ea" "$DATA_DIR/rpatchur.yml"
