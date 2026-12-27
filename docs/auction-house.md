@@ -72,20 +72,37 @@ parameter — never in the body.
 
 | Call | Response (200) |
 | --- | --- |
-| `GET /api/ah/listings?realm=&q=&limit=50` | `{realm,provisioned,total,limit,offset,items:[{id,mine,sellerName,itemId,amount,price,props:{refine,cards,…},status,createdAt,expiresAt}]}` |
-| `GET /api/ah/orders?realm=&q=&limit=50` | `{…,items:[{id,mine,buyerName,itemId,amount,price,escrow,status,createdAt,expiresAt}]}` |
-| `GET /api/ah/mine?realm=` | `{realm,provisioned,listings:[…],orders:[…]}` (same row shapes) |
+| `GET /api/ah/listings?realm=&q=&currency=&limit=50` | `{realm,provisioned,total,limit,offset,items:[{id,mine,sellerName,itemId,amount,price,props:{refine,cards,…},status,createdAt,expiresAt}]}` |
+| `GET /api/ah/orders?realm=&q=&currency=&limit=50` | `{…,items:[{id,mine,buyerName,itemId,amount,price,escrow,status,createdAt,expiresAt}]}` |
+| `GET /api/ah/mine?realm=&currency=` | `{realm,provisioned,listings:[…],orders:[…]}` (same row shapes) |
 | `GET /api/ah/claims?realm=` | `{realm,provisioned,items:[{id,kind,zeny,itemId,amount,props,note,createdAt}],collectInGame:"@ah claims"}` |
-| `GET /api/ah/history?realm=&limit=50` | `{realm,provisioned,items:[{id,kind:"buy"\|"sell",itemId,amount,price,counterpart,createdAt}]}` |
+| `GET /api/ah/history?realm=&currency=&limit=50` | `{realm,provisioned,items:[{id,kind:"buy"\|"sell",itemId,amount,price,counterpart,createdAt}]}` |
 | `GET /api/ah/characters?realm=` | `{realm,provisioned,characters:[{charId,name,baseLevel,jobLevel,map,online,zeny}]}` |
 | `POST /api/ah/listings/{id}/buy?realm=` body `{charId,quantity}` | `{ok,realm,listingId,itemId,quantity,price,total,tax,proceeds,remaining,collectInGame}` |
 | `POST /api/ah/listings/{id}/cancel?realm=` body `{}` | `{ok,realm,listingId,returned,collectInGame}` |
 | `POST /api/ah/orders/{id}/cancel?realm=` body `{}` | `{ok,realm,orderId,escrowReturned,collectInGame}` |
 
+Multi-unit prices (Allan, 2026-12-27): zeny, barter items
+(`item:<id>`, quantity per unit), episode coins/tokens and
+other valuables, Blessings, and credits earned through
+gameplay; cosmetics are a separate segment, never pay-to-win.
+Rows carry `currency {id,kind,label,itemId,webBuy,inGameOnly}`
+and `segment`; browse/orders/mine/history filter with
+`?currency=` (`zeny`, `barter`, `item:<id>`, `episode`,
+`episode-coin`, `episode-token`, `valuable`, `blessings`,
+`credits`, `cosmetics`, or an exact unit id), and
+`GET /api/ah/currencies` returns the extensible catalog. The
+launcher shows/filters every unit and learns new ids from
+rows, but only buys zeny listings and only cancels zeny
+buy-order escrow; other units are traded in game (`@ah`) and
+the Rust bridge refuses them. Cancelling a listing works for
+every unit.
+
 Notes:
 
-- `price` is zeny **each**; `amount` is units remaining; search
-  `q` matches an item ID or the seller/buyer name.
+- `price` is the amount of the row's `currency` **each**;
+  `amount` is units remaining; search `q` matches an item ID
+  or the seller/buyer name.
 - `mine` marks the caller's own rows (Buy hidden, Cancel shown).
 - Action responses carry structured fields, not a `message`; the
   launcher relays what happened (quantity/total/returned escrow)

@@ -16,11 +16,12 @@
 //! cookie, and POSTs also carry `X-Friheim-Panel: 1` like the rest
 //! of the panel API.
 //!
-//! - `GET  /api/ah/listings?realm=&q=&limit=50`   browse/search
-//! - `GET  /api/ah/orders?realm=&q=&limit=50`     buy orders
-//! - `GET  /api/ah/mine?realm=`                   my listings+orders
+//! - `GET  /api/ah/currencies?realm=`             unit catalog
+//! - `GET  /api/ah/listings?realm=&q=&currency=&limit=50` browse/search
+//! - `GET  /api/ah/orders?realm=&q=&currency=&limit=50`   buy orders
+//! - `GET  /api/ah/mine?realm=&currency=`         my listings+orders
 //! - `GET  /api/ah/claims?realm=`                 pending claims
-//! - `GET  /api/ah/history?realm=&limit=50`       my history
+//! - `GET  /api/ah/history?realm=&currency=&limit=50` my history
 //! - `GET  /api/ah/characters?realm=`             payer picker (zeny, online)
 //! - `POST /api/ah/listings/{id}/buy?realm=`      `{charId, quantity}`
 //! - `POST /api/ah/listings/{id}/cancel?realm=`   `{}`
@@ -35,6 +36,15 @@
 //! Item names are Gravity data and are not shipped by the API, so
 //! rows honestly show `#<itemId>`; refine/cards arrive under
 //! `props`.
+//!
+//! Multi-unit prices (Allan, 2026-12-27): zeny, barter items,
+//! episode coins/tokens and other valuables, Blessings, and
+//! credits earned through gameplay; cosmetics are a separate
+//! segment, never pay-to-win. Rows carry `currency`+`segment`
+//! and tabs filter by unit; unknown unit ids pass through so a
+//! new episode coin needs no launcher rebuild. Only zeny can
+//! be bought (or have buy-order escrow cancelled) here; other
+//! units are in-game-only and this module refuses them.
 //! Field aliases are accepted on read (`itemName`/`name`,
 //! `amount`/`qty`, `sellerName`/`seller`, …) so the panel API front
 //! can land without a launcher rebuild for naming alone.
@@ -70,6 +80,30 @@ fn valid_realm(realm: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
 }
 
+/// Price-unit filter the page may ask for: a family
+/// (`barter`, `episode`, `blessings`, `credits`, `cosmetics`, …),
+/// an exact unit id, or `item:<id>` for one barter item.
+/// Anything else is dropped, never steered into the URL raw.
+pub fn valid_currency(raw: &str) -> Option<String> {
+    let id = raw.trim().to_ascii_lowercase();
+    if id.is_empty() || id == "all" {
+        return None;
+    }
+    let ok = id.len() <= 64
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | ':'));
+    if !ok {
+        return None;
+    }
+    if let Some(item) = id.strip_prefix("item:") {
+        if item.parse::<u64>().map(|v| v == 0).unwrap_or(true) {
+            return None;
+        }
+    }
+    Some(id)
+}
+
 fn encode_query(raw: &str) -> String {
     url::form_urlencoded::byte_serialize(raw.trim().chars().take(64).collect::<String>().as_bytes())
         .collect()
@@ -79,8 +113,8 @@ fn encode_query(raw: &str) -> String {
 /// returns a JSON payload for the page: sanitized data, or
 /// `{error: "ah_not_available" | "unauthorized" | "ah_unavailable"}`
 /// so the view can be honest about offline/not-built-yet states.
-pub async fn ah_data(realm: &str, api_url: &str, tab: &str, query: &str) -> Value {
-    match ah_data_inner(realm, api_url, tab, query).await {
+pub async fn ah_data(realm: &str, api_url: &str, tab: &str, query: &str, currency: &str) -> Value {
+    match ah_data_inner(realm, api_url, tab, query, currency).await {
         Ok(value) => value,
         Err(error) => json!({ "error": error, "realm": realm, "tab": tab }),
     }
@@ -91,6 +125,7 @@ async fn ah_data_inner(
     api_url: &str,
     tab: &str,
     query: &str,
+    currency: &str,
 ) -> std::result::Result<Value, &'static str> {
     let path = tab_path(tab).ok_or("ah_unavailable")?;
     if !valid_realm(realm) {
@@ -104,6 +139,11 @@ async fn ah_data_inner(
     }
     if matches!(tab, "browse" | "orders") && !query.trim().is_empty() {
         url.push_str(&format!("&q={}", encode_query(query)));
+    }
+    if matches!(tab, "browse" | "orders" | "mine" | "history") {
+        if let Some(unit) = valid_currency(currency) {
+            url.push_str(&format!("&currency={}", encode_query(&unit)));
+        }
     }
     let response = api_client()
         .map_err(|_| "ah_unavailable")?
@@ -148,9 +188,28 @@ fn positive_id(params: &Value, key: &str) -> Result<u64> {
 /// query string, never in the body. Create-buy-order and
 /// collect-claim have no API endpoint (in game only), so they are
 /// refused here even if an old page asks for them.
+/// Only zeny may move from the launcher: barter/episode/
+/// Blessings/credit prices need the live inventory or credit
+/// balance in game. The page passes the row's unit; Rust
+/// refuses non-zeny even if an old page offers the button.
+fn require_zeny(params: &Value) -> Result<()> {
+    let unit = params["currency"]
+        .as_str()
+        .map(|c| c.trim().to_ascii_lowercase())
+        .unwrap_or_default();
+    if unit.is_empty() || unit == "zeny" {
+        Ok(())
+    } else {
+        Err(anyhow!(
+            "That price is not in zeny, so it is traded in game (@ah). Nothing was changed."
+        ))
+    }
+}
+
 fn action_request(realm: &str, action: &str, params: &Value) -> Result<(String, Value)> {
     match action {
         "buy" => {
+            require_zeny(params)?;
             let id = positive_id(params, "id")?;
             let quantity = positive_id(params, "quantity")?;
             if quantity > 30_000 {
@@ -168,13 +227,17 @@ fn action_request(realm: &str, action: &str, params: &Value) -> Result<(String, 
             ),
             json!({}),
         )),
-        "cancel_order" => Ok((
-            format!(
-                "/api/ah/orders/{}/cancel?realm={realm}",
-                positive_id(params, "id")?
-            ),
-            json!({}),
-        )),
+        "cancel_order" => {
+            // Escrowed non-zeny units return in game, not here.
+            require_zeny(params)?;
+            Ok((
+                format!(
+                    "/api/ah/orders/{}/cancel?realm={realm}",
+                    positive_id(params, "id")?
+                ),
+                json!({}),
+            ))
+        }
         "create_order" | "collect_claim" => Err(anyhow!(
             "That is in game only (@ah orders / @ah claims). Nothing was changed."
         )),
@@ -191,17 +254,19 @@ fn success_message(action: &str, parsed: &Value) -> String {
     }
     match action {
         "buy" => format!(
-            "Bought \u{d7}{} for {} zeny. Collect it in game with @ah claims.",
+            "Bought \u{d7}{} for {} {}. Collect it in game with @ah claims.",
             parsed["quantity"].as_u64().unwrap_or(0),
-            parsed["total"].as_u64().unwrap_or(0)
+            parsed["total"].as_u64().unwrap_or(0),
+            currency_label(&parsed["currency"])
         ),
         "cancel_listing" => format!(
             "Listing cancelled. {} item(s) returned to Claims \u{2014} collect in game with @ah claims.",
             parsed["returned"].as_u64().unwrap_or(0)
         ),
         "cancel_order" => format!(
-            "Buy order cancelled. {} zeny escrow returned to Claims \u{2014} collect in game with @ah claims.",
-            parsed["escrowReturned"].as_u64().unwrap_or(0)
+            "Buy order cancelled. {} {} escrow returned to Claims \u{2014} collect in game with @ah claims.",
+            parsed["escrowReturned"].as_u64().unwrap_or(0),
+            currency_label(&parsed["currency"])
         ),
         _ => "Done.".to_string(),
     }
@@ -316,6 +381,112 @@ fn refine_of(item: &Value) -> u64 {
     }
 }
 
+fn currency_label(currency: &Value) -> String {
+    let label = text_field(currency, &["label", "id"], 64);
+    if label.is_empty() || label.eq_ignore_ascii_case("zeny") {
+        "zeny".to_string()
+    } else {
+        label
+    }
+}
+
+/// Row price unit, sanitized: legacy rows are zeny; unknown
+/// extensible ids (new episode coins/tokens, `item:<id>`
+/// barter) pass through capped. `webBuy` is only ever true
+/// for zeny, whatever the payload claims.
+fn sanitize_currency(item: &Value) -> Value {
+    let raw = &item["currency"];
+    let mut id = text_field(raw, &["id"], 64).to_ascii_lowercase();
+    let mut item_id = num_field(raw, &["itemId", "item_id"]);
+    if id.is_empty() {
+        // Flat aliases some API builds may use.
+        id = text_field(item, &["currencyId", "currency_id"], 64).to_ascii_lowercase();
+        item_id = num_field(item, &["currencyItemId", "currency_item_id"]);
+    }
+    if (id == "barter" || id == "item") && item_id > 0 {
+        id = format!("item:{item_id}");
+    }
+    if id.is_empty() {
+        // A claim kind may name the unit (credits, blessings…).
+        let kind_hint = text_field(item, &["kind"], 32).to_ascii_lowercase();
+        id = if matches!(kind_hint.as_str(), "zeny" | "item" | "buy" | "sell" | "") {
+            "zeny".to_string()
+        } else {
+            kind_hint
+        };
+    }
+    if id.len() > 64
+        || !id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | ':'))
+    {
+        id = "zeny".to_string();
+        item_id = 0;
+    }
+    if let Some(rest) = id.strip_prefix("item:") {
+        if let Ok(parsed) = rest.parse::<u64>() {
+            item_id = parsed;
+        }
+    }
+    if let Some(rest) = id.strip_prefix("barter_") {
+        if let Ok(parsed) = rest.parse::<u64>() {
+            item_id = parsed;
+        }
+    }
+    let kind = {
+        let k = text_field(raw, &["kind"], 32).to_ascii_lowercase();
+        if !k.is_empty() {
+            k
+        } else if id == "zeny" {
+            "zeny".to_string()
+        } else if id.starts_with("item:") || id == "barter" || id.starts_with("barter_") {
+            "barter".to_string()
+        } else if id.starts_with("episode-coin") || id.ends_with("_coin") {
+            "episode_coin".to_string()
+        } else if id.starts_with("episode-token") || id.ends_with("_badge") {
+            "episode_token".to_string()
+        } else if id.contains("blessing") {
+            "blessing".to_string()
+        } else if id.starts_with("cosmetic") {
+            "cosmetic".to_string()
+        } else if id.contains("credit") {
+            "credit".to_string()
+        } else {
+            "valuable".to_string()
+        }
+    };
+    let label = {
+        let l = text_field(raw, &["label"], 64);
+        if !l.is_empty() {
+            l
+        } else if id == "zeny" {
+            "Zeny".to_string()
+        } else if kind == "barter" && item_id > 0 {
+            format!("Item #{item_id}")
+        } else {
+            id.clone()
+        }
+    };
+    let web_buy = id == "zeny";
+    json!({
+        "id": id,
+        "kind": kind,
+        "label": label,
+        "itemId": if item_id > 0 { json!(item_id) } else { Value::Null },
+        "webBuy": web_buy,
+        "inGameOnly": !web_buy,
+    })
+}
+
+fn sanitize_segment(item: &Value) -> String {
+    let segment = text_field(item, &["segment"], 32).to_ascii_lowercase();
+    if segment == "cosmetic" || segment == "cosmetics" {
+        "cosmetic".to_string()
+    } else {
+        "standard".to_string()
+    }
+}
+
 fn sanitize_listing(item: &Value) -> Value {
     let nested_cards = props_cards(item);
     let cards: Vec<u64> = if !nested_cards.is_empty() {
@@ -345,6 +516,8 @@ fn sanitize_listing(item: &Value) -> Value {
         "itemName": text_field(item, &["itemName", "name", "item_name"], 120),
         "amount": num_field(item, &["amount", "qty", "quantity"]),
         "price": num_field(item, &["price", "priceZeny", "zeny"]),
+        "currency": sanitize_currency(item),
+        "segment": sanitize_segment(item),
         "refine": refine_of(item),
         "cards": cards,
         "sellerName": text_field(item, &["sellerName", "seller", "seller_name"], 64),
@@ -361,6 +534,9 @@ fn sanitize_order(item: &Value) -> Value {
         "itemName": text_field(item, &["itemName", "name", "item_name"], 120),
         "amount": num_field(item, &["amount", "qty", "quantity"]),
         "price": num_field(item, &["price", "priceZeny", "zeny"]),
+        "currency": sanitize_currency(item),
+        "segment": sanitize_segment(item),
+        "escrow": num_field(item, &["escrow"]),
         "buyerName": text_field(item, &["buyerName", "buyer", "buyer_name"], 64),
         "status": text_field(item, &["status"], 32),
         "expiresAt": text_field(item, &["expiresAt", "expires_at"], 40),
@@ -376,6 +552,9 @@ fn sanitize_claim(item: &Value) -> Value {
         "itemId": num_field(item, &["itemId", "item_id"]),
         "itemName": text_field(item, &["itemName", "name", "item_name"], 120),
         "amount": num_field(item, &["amount", "qty", "quantity"]),
+        "currency": sanitize_currency(item),
+        "segment": sanitize_segment(item),
+        "currencyAmount": num_field(item, &["currencyAmount", "currency_amount"]),
         "refine": refine_of(item),
         "cards": props_cards(item),
         "note": text_field(item, &["note"], 160),
@@ -391,6 +570,8 @@ fn sanitize_history(item: &Value) -> Value {
         "itemName": text_field(item, &["itemName", "name", "item_name"], 120),
         "amount": num_field(item, &["amount", "qty", "quantity"]),
         "price": num_field(item, &["price", "priceZeny", "zeny"]),
+        "currency": sanitize_currency(item),
+        "segment": sanitize_segment(item),
         "counterpart": text_field(item, &["counterpart", "counterpartName"], 64),
         "createdAt": text_field(item, &["createdAt", "created_at"], 40),
     })
@@ -565,6 +746,64 @@ mod tests {
         let clean = sanitize_tab("claims", "pure", &raw);
         assert_eq!(clean["claims"][0]["refine"], 4);
         assert_eq!(clean["claims"][0]["cards"], json!([4002]));
+    }
+
+    #[test]
+    fn multi_unit_rows_are_sanitized_and_gated() {
+        // Barter, episode, Blessings, credits and cosmetics all
+        // pass through; only zeny is web-buyable.
+        let raw = json!({"items": [
+            {"id": 1, "itemId": 501, "amount": 2, "price": 3,
+             "currency": {"id": "barter", "kind": "barter",
+                          "label": "Item #123", "itemId": 123,
+                          "webBuy": true},
+             "segment": "standard"},
+            {"id": 2, "itemId": 502, "amount": 1, "price": 10,
+             "currency": {"id": "episode-coin-17", "label": "Episode Coin 17"}},
+            {"id": 3, "itemId": 503, "amount": 1, "price": 5,
+             "currency": {"id": "blessings", "kind": "blessing", "label": "Blessings"}},
+            {"id": 4, "itemId": 504, "amount": 1, "price": 50,
+             "currency": {"id": "credits", "kind": "credit",
+                          "label": "Credits (earned in game)"},
+             "segment": "cosmetic"},
+            {"id": 5, "itemId": 505, "amount": 1, "price": 1000},
+        ]});
+        let clean = sanitize_tab("browse", "pure", &raw);
+        let rows = clean["listings"].as_array().unwrap();
+        assert_eq!(rows[0]["currency"]["id"], "item:123");
+        assert_eq!(rows[0]["currency"]["itemId"], 123);
+        // A payload claiming webBuy for barter is not believed.
+        assert_eq!(rows[0]["currency"]["webBuy"], false);
+        assert_eq!(rows[1]["currency"]["kind"], "episode_coin");
+        assert_eq!(rows[2]["currency"]["kind"], "blessing");
+        assert_eq!(rows[3]["segment"], "cosmetic");
+        assert_eq!(rows[4]["currency"]["id"], "zeny");
+        assert_eq!(rows[4]["currency"]["webBuy"], true);
+
+        assert_eq!(valid_currency("blessings").as_deref(), Some("blessings"));
+        assert_eq!(valid_currency("item:123").as_deref(), Some("item:123"));
+        assert_eq!(valid_currency("all"), None);
+        assert_eq!(valid_currency("item:0"), None);
+        assert_eq!(valid_currency("x&admin=1"), None);
+
+        // Non-zeny buy / buy-order cancel are refused in Rust;
+        // listing cancel stays allowed for every unit.
+        for (action, params) in [
+            (
+                "buy",
+                json!({"id": 1, "charId": 2, "quantity": 1, "currency": "credits"}),
+            ),
+            ("cancel_order", json!({"id": 1, "currency": "item:123"})),
+        ] {
+            let err = action_request("pure", action, &params).unwrap_err();
+            assert!(err.to_string().contains("in game"), "{action}: {err}");
+        }
+        assert!(action_request(
+            "pure",
+            "cancel_listing",
+            &json!({"id": 1, "currency": "blessings"})
+        )
+        .is_ok());
     }
 
     #[test]

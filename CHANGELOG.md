@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.4.13] - 2026-12-27
+### Added
+- Auction House multi-unit prices in the launcher: zeny, barter
+  items, episode coins/tokens and other valuables, Blessings,
+  and credits earned in game, with cosmetics as a separate
+  segment. Rows show their unit and tabs filter by it; new
+  unit ids from the API are learned without a rebuild. Only
+  zeny listings can be bought here (offline character); other
+  units are paid in game (@ah), and the bridge refuses them.
+
 ## [0.4.12] - 2026-12-27
 ### Fixed
 - Re-release of the Auction House view aligned with the live API

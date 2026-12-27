@@ -1037,6 +1037,10 @@ fn handle_news_data(ctx: &UiContext) {
 fn handle_ah_data(ctx: &UiContext, parameters: Value) {
     let tab = parameters["tab"].as_str().unwrap_or_default().to_string();
     let query = parameters["q"].as_str().unwrap_or_default().to_string();
+    let currency = parameters["currency"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
     let ctx = ctx.clone();
     let realm = selected_realm(&ctx);
     let api_url = global_api_url(&ctx);
@@ -1046,7 +1050,7 @@ fn handle_ah_data(ctx: &UiContext, parameters: Value) {
             .build()
         {
             Ok(runtime) => runtime.block_on(crate::auction::ah_data(
-                &realm.id, &api_url, &tab, &query,
+                &realm.id, &api_url, &tab, &query, &currency,
             )),
             Err(_) => serde_json::json!({ "error": "ah_unavailable", "tab": tab }),
         };
