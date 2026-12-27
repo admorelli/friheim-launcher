@@ -184,6 +184,41 @@
   .empty{color:var(--fri-muted);font-size:13.5px;line-height:1.6}
   #panel-locked{text-align:left}
 
+
+  /* ---- auction house view ---- */
+  .ah-tabs{display:flex;gap:8px;flex-wrap:wrap}
+  .ah-tab{background:#ffffff10;color:var(--fri-muted);border:1px solid var(--fri-line);
+    padding:10px 16px;font-size:13.5px}
+  .ah-tab.active{background:var(--fri-card-strong);color:var(--fri-text);
+    border-color:#e3b34188}
+  .ah-toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+  .ah-toolbar label{font-size:12.5px;color:var(--fri-muted);display:grid;gap:6px;font-weight:600}
+  .ah-toolbar input,.ah-toolbar select,.ah-row input{font:inherit;color:var(--fri-text);
+    background:#06121f99;border:1px solid var(--fri-line);border-radius:11px;
+    padding:11px 13px;min-width:0}
+  .ah-toolbar .grow{flex:1;min-width:180px}
+  .ah-list{display:flex;flex-direction:column;gap:8px}
+  .ah-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px 16px;
+    align-items:center;border:1px solid var(--fri-line);border-radius:14px;
+    padding:13px 16px;background:#ffffff08}
+  .ah-row b{font-size:15px}
+  .ah-row .meta{color:var(--fri-muted);font-size:12.5px;margin-top:3px;line-height:1.55}
+  .ah-price{color:var(--fri-gold-300);font-weight:800;font-size:15px;white-space:nowrap;text-align:right}
+  .ah-price small{display:block;color:var(--fri-faint);font-weight:600;font-size:11px}
+  .ah-actions{display:flex;gap:8px;align-items:center}
+  .ah-actions input{width:74px;padding:10px}
+  .ah-buy{background:var(--fri-teal-600);color:#ecfdf5;padding:11px 18px;font-size:14px}
+  .ah-buy.confirm{background:linear-gradient(180deg,var(--fri-gold-300),var(--fri-gold-400));
+    color:var(--fri-gold-ink)}
+  .ah-state{color:var(--fri-muted);font-size:13.5px;line-height:1.65}
+  .ah-state b{color:var(--fri-text)}
+  #ah-feedback{display:none}
+  #ah-feedback.show{display:flex}
+  .ah-create{display:none}
+  .ah-create.show{display:block}
+  @media (max-width:640px){.ah-row{grid-template-columns:minmax(0,1fr) auto}
+    .ah-actions{grid-column:1/-1}}
+
   /* ---- news / devlog view ---- */
   .news-list{display:flex;flex-direction:column;gap:12px}
   .news-item{background:var(--fri-card);border:1px solid var(--fri-line);
@@ -255,6 +290,9 @@
   <button class="nav-btn" id="nav-panel" type="button" onclick="showView('panel')">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18M8 16h5"/></svg>
     <span class="nav-label" data-i18n="navPanel">Panel</span><span class="lock" id="panel-lock" data-i18n="signInFirst">Sign in</span></button>
+  <button class="nav-btn" id="nav-auction" type="button" onclick="showView('auction')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4l6 6M12.5 5.5l6 6M11 7l6 6-2.5 2.5-6-6z"/><path d="M8.5 12.5L4 17M3 21h8"/></svg>
+    <span class="nav-label" data-i18n="navAuction">Auction House</span><span class="lock" id="ah-lock" data-i18n="signInFirst">Sign in</span></button>
   <button class="nav-btn" id="nav-account" type="button" onclick="showView('account')">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6"/></svg>
     <span class="nav-label" data-i18n="account">Account</span></button>
@@ -348,9 +386,62 @@
         <section class="panel">
           <h3 data-i18n="panelAh">Auction House</h3>
           <p class="empty" id="panel-ah" data-i18n="panelLoading">Loading…</p>
+          <p><button class="ghost" type="button" onclick="showView('auction')" data-i18n="ahOpen">Open Auction House</button></p>
         </section>
       </div>
       <p><button class="ghost" type="button" onclick="refreshPanel()" data-i18n="panelRefresh">Refresh panel</button></p>
+    </div>
+  </section>
+
+
+  <!-- Auction House view: Browse/Search, Buy Orders, Mine, Claims,
+       History for the selected realm, via the global account API.
+       The session stays in Rust; this page never sees a password
+       or token, and shows no listings until the API answers. -->
+  <section class="view" id="view-auction" aria-labelledby="auction-title">
+    <h2 id="auction-title" data-i18n="navAuction">Auction House</h2>
+    <p class="lede"><span data-i18n="ahLede">Buy and sell with the whole realm — no alt vending. Fixed prices, buy orders with zeny escrow, offline sales.</span>
+      <b id="ah-realm-name"></b></p>
+    <section class="panel" id="ah-locked">
+      <h3 data-i18n="ahLockedTitle">Sign in to open the Auction House</h3>
+      <p data-i18n="ahLockedBody">Listings, buy orders, claims and history live behind your Friheim account, per realm. One account for launcher, panel and game.</p>
+      <p><button class="ghost" type="button" onclick="showView('account')" data-i18n="goSignIn">Go to sign in</button></p>
+    </section>
+    <div id="ah-content" style="display:none;flex-direction:column;gap:14px">
+      <div class="ah-tabs" role="tablist" aria-label="Auction House">
+        <button class="ah-tab active" id="ah-tab-browse" type="button" role="tab" onclick="ahShowTab('browse')" data-i18n="ahBrowse">Browse</button>
+        <button class="ah-tab" id="ah-tab-orders" type="button" role="tab" onclick="ahShowTab('orders')" data-i18n="ahOrders">Buy Orders</button>
+        <button class="ah-tab" id="ah-tab-mine" type="button" role="tab" onclick="ahShowTab('mine')" data-i18n="ahMine">Mine</button>
+        <button class="ah-tab" id="ah-tab-claims" type="button" role="tab" onclick="ahShowTab('claims')" data-i18n="ahClaims">Claims</button>
+        <button class="ah-tab" id="ah-tab-history" type="button" role="tab" onclick="ahShowTab('history')" data-i18n="ahHistory">History</button>
+      </div>
+      <div class="ah-toolbar">
+        <label><span data-i18n="ahCharacter">Character</span>
+          <select id="ah-character" aria-label="Character"></select></label>
+        <label class="grow" id="ah-search-wrap"><span data-i18n="ahSearch">Search items</span>
+          <input id="ah-search" type="search" maxlength="64" data-i18n-ph="ahSearchPh"
+            placeholder="Item name…" onkeydown="if(event.key==='Enter')ahRefresh()"></label>
+        <button class="ghost" type="button" onclick="ahRefresh()" data-i18n="ahRefresh">Refresh</button>
+      </div>
+      <p class="empty" id="ah-character-note" style="display:none"></p>
+      <div class="feedback" id="ah-feedback" role="status"></div>
+      <section class="panel ah-create" id="ah-create">
+        <h3 data-i18n="ahCreateOrder">Place a buy order</h3>
+        <p data-i18n="ahCreateOrderNote">Your zeny is held in escrow by the server until the order fills, expires or you cancel it. Items arrive as a claim.</p>
+        <div class="ah-toolbar">
+          <label><span data-i18n="ahItemId">Item ID</span>
+            <input id="ah-order-item" type="number" min="1" step="1" inputmode="numeric"></label>
+          <label><span data-i18n="ahAmount">Amount</span>
+            <input id="ah-order-amount" type="number" min="1" max="30000" step="1" value="1" inputmode="numeric"></label>
+          <label><span data-i18n="ahPriceEach">Price each (zeny)</span>
+            <input id="ah-order-price" type="number" min="1" step="1" inputmode="numeric"></label>
+          <button class="ah-buy" id="ah-order-submit" type="button" onclick="ahCreateOrder(this)" data-i18n="ahPlaceOrder">Place order</button>
+        </div>
+      </section>
+      <div class="ah-list" id="ah-list" role="status">
+        <p class="ah-state" data-i18n="ahLoading">Loading Auction House…</p>
+      </div>
+      <p class="empty" data-i18n="ahNote">Selling from your inventory happens in game (@ah / Auction House NPC); the launcher covers browsing, buying, buy orders, cancelling, claims and history. Every action is confirmed by the server — nothing here can invent items or zeny.</p>
     </div>
   </section>
 
@@ -461,6 +552,36 @@
     manifest:'Manifest', patches:'Patches', clientData:'Client + data', ready:'Ready',
     expectTitle:'What to expect',
     expectHtml:'Auction House instead of alt-vending, a teleporter to cities and unlocked dungeon entrances, and shop credits earned by playing \u2014 never bought with power. Gentle anti-abuse, with warnings before any sanction.',
+    navAuction:'Auction House',
+    ahLede:'Buy and sell with the whole realm \u2014 no alt vending. Fixed prices, buy orders with zeny escrow, offline sales.',
+    ahLockedTitle:'Sign in to open the Auction House',
+    ahLockedBody:'Listings, buy orders, claims and history live behind your Friheim account, per realm. One account for launcher, panel and game.',
+    ahBrowse:'Browse', ahOrders:'Buy Orders', ahMine:'Mine', ahClaims:'Claims', ahHistory:'History',
+    ahCharacter:'Character', ahSearch:'Search items', ahSearchPh:'Item name\u2026', ahRefresh:'Refresh',
+    ahLoading:'Loading Auction House\u2026',
+    ahNotAvailable:'The Auction House API is not answering in the launcher yet, so no listings are shown here \u2014 nothing is invented. Trading still works in game; this view lights up as soon as the API does.',
+    ahUnavailable:'Auction House data is unavailable right now (offline or API down). Your sign-in and Play are unaffected; try Refresh in a moment.',
+    ahUnauthorized:'Your session expired. Sign in again to use the Auction House.',
+    ahEmptyBrowse:'No listings match. Try another search, or place a buy order.',
+    ahEmptyOrders:'No buy orders match right now.',
+    ahEmptyMine:'You have no active listings or buy orders on this realm.',
+    ahEmptyClaims:'Nothing waiting to collect.',
+    ahEmptyHistory:'No Auction House history yet on this realm.',
+    ahBuy:'Buy', ahCancel:'Cancel', ahCollect:'Collect', ahConfirm:'Confirm?',
+    ahSeller:function(n){return 'Seller: '+n;}, ahBuyer:function(n){return 'Buyer: '+n;},
+    ahEach:'each', ahExpires:function(d){return 'Expires '+d;},
+    ahCards:function(n){return n+(n===1?' card':' cards');},
+    ahMineTag:'Yours', ahZeny:'zeny',
+    ahCreateOrder:'Place a buy order',
+    ahCreateOrderNote:'Your zeny is held in escrow by the server until the order fills, expires or you cancel it. Items arrive as a claim.',
+    ahItemId:'Item ID', ahAmount:'Amount', ahPriceEach:'Price each (zeny)', ahPlaceOrder:'Place order',
+    ahOrderInvalid:'Check the item ID, amount and price \u2014 all must be positive whole numbers.',
+    ahNoCharacter:'No character selected: buy, collect and buy-order actions need a character on this realm (the API must expose its id and zeny). Browsing still works.',
+    ahCharacterZeny:function(name,zeny){return name+' \u00b7 '+zeny+' zeny';},
+    ahNote:'Selling from your inventory happens in game (@ah / Auction House NPC); the launcher covers browsing, buying, buy orders, cancelling, claims and history. Every action is confirmed by the server \u2014 nothing here can invent items or zeny.',
+    ahOpen:'Open Auction House',
+    ahPanel:'Browse, buy, place buy orders and collect claims for the selected realm.',
+    ahWorking:'Working\u2026', ahHistoryBuy:'Bought', ahHistorySell:'Sold',
     panelLede:'Your characters, weekly allowance and the Auction House \u2014 the same account as the game.',
     panelLockedTitle:'Sign in to see your panel',
     panelLockedBody:'Characters, allowance and Auction House live behind your Friheim account. One account for launcher, panel and game.',
@@ -473,7 +594,7 @@
     manuals:'Battle Manuals', gums:'Bubble Gums',
     allowanceOf:function(used,total){return used+' of '+total+' claimed this week';},
     creditsSoon:'Shop credits are not live yet \u2014 no balance is shown until they are.',
-    ahSoon:'The Auction House is not open yet. When it is, your listings, buy orders and history will live here and in game.',
+    ahSoon:'Browse, buy, place buy orders and collect claims for the selected realm.',
     baseJob:function(b,j){return 'Base '+b+' \u00b7 Job '+j;},
     onlineNow:'Online now', lastMap:function(m){return 'Last map: '+m;},
     accountLede:'One Friheim account for every server \u2014 sign in once, then pick Pure, Swift or Storm on the Play view. Characters stay separate per server. Play uses a one-time ticket; the client never asks for your password.',
@@ -531,6 +652,8 @@
   function applyStrings(){
     document.querySelectorAll('[data-i18n]').forEach(function(n){
       var v=S[n.getAttribute('data-i18n')]; if(typeof v==='string')n.textContent=v;});
+    document.querySelectorAll('[data-i18n-ph]').forEach(function(n){
+      var v=S[n.getAttribute('data-i18n-ph')]; if(typeof v==='string')n.placeholder=v;});
     document.querySelectorAll('[data-i18n-html]').forEach(function(n){
       var v=S[n.getAttribute('data-i18n-html')]; if(typeof v==='string')n.innerHTML=v;});
   }
@@ -543,7 +666,7 @@
   var currentView='play';
   function showView(name){
     currentView=name;
-    ['play','news','panel','account','settings'].forEach(function(v){
+    ['play','news','panel','auction','account','settings'].forEach(function(v){
       el('view-'+v).classList.toggle('active',v===name);
       var nav=el('nav-'+v);
       nav.classList.toggle('active',v===name);
@@ -552,6 +675,7 @@
     });
     if(name==='news')refreshNews(false);
     if(name==='panel'&&signedInUser)refreshPanel();
+    if(name==='auction'&&signedInUser)ahEnter();
     if(name==='account'&&!signedInUser)setTimeout(function(){el('auth-username').focus()},60);
   }
   function toggleSettings(){showView('settings')}
@@ -744,7 +868,13 @@
   }
   function friheimStatus(s){
     if(s.realm){
+      var realmChanged=s.realm!==currentRealm;
       currentRealm=s.realm;
+      if(s.realmName)el('ah-realm-name').textContent='\u2014 '+s.realmName;
+      if(realmChanged&&ahLoadedRealm&&ahLoadedRealm!==s.realm){
+        ahLoadedRealm=null;ahCharacters=[];
+        if(currentView==='auction'&&signedInUser)ahEnter(true);
+      }
       renderRealms(s.realms,s.realm);
       if(s.realmName)el('play-title').textContent=s.realmName;
     }
@@ -918,6 +1048,9 @@
       chipBtn.textContent=S.account;
       chipBtn.classList.add('ghost-mode');
       el('panel-lock').style.display='none';
+      el('ah-lock').style.display='none';
+      el('ah-locked').style.display='none';
+      el('ah-content').style.display='flex';
       el('signin-card').style.display='none';
       el('register-card').style.display='none';
       el('signedin-card').style.display='block';
@@ -932,6 +1065,9 @@
       chipBtn.textContent=S.signIn;
       chipBtn.classList.remove('ghost-mode');
       el('panel-lock').style.display='';
+      el('ah-lock').style.display='';
+      el('ah-locked').style.display='block';
+      el('ah-content').style.display='none';
       el('signin-card').style.display='block';
       el('register-card').style.display='block';
       el('signedin-card').style.display='none';
@@ -1031,7 +1167,7 @@
     if(!d||d.error){
       el('panel-characters').innerHTML='<p class="empty">'+esc(S.panelUnavailable)+'</p>';
       el('panel-allowance').innerHTML='<p class="empty">'+esc(S.panelUnavailable)+'</p>';
-      el('panel-ah').textContent=S.ahSoon;
+      el('panel-ah').textContent=S.ahPanel;
       return;
     }
     var chars=(d.characters&&d.characters.characters)||[];
@@ -1053,7 +1189,213 @@
       meter(S.manuals,al.manualsUsed||0,al.manualsPerWeek||4)
       +meter(S.gums,al.gumsUsed||0,al.gumsPerWeek||2)
       +'<p class="empty">'+esc(cr.credits==null?S.creditsSoon:String(cr.credits))+'</p>';
-    el('panel-ah').textContent=S.ahSoon;
+    el('panel-ah').textContent=S.ahPanel;
+  }
+
+
+  /* ---- auction house via bridge (session stays in Rust) ---- */
+  var ahTab='browse', ahBusy=false, ahActionBusy=false;
+  var ahCharacters=[], ahLoadedRealm=null, ahConfirmKey=null, ahConfirmTimer=null;
+  var ahLastData=null, ahQty={};
+  function ahEnter(force){
+    if(ahBusy)return;
+    if(!force&&ahLoadedRealm===currentRealm)return;
+    ahLoadedRealm=currentRealm;
+    ahFetch('characters','');
+    ahFetch(ahTab,el('ah-search').value);
+  }
+  function ahShowTab(tab){
+    ahTab=tab;
+    ['browse','orders','mine','claims','history'].forEach(function(t){
+      el('ah-tab-'+t).classList.toggle('active',t===tab);
+      el('ah-tab-'+t).setAttribute('aria-selected',t===tab?'true':'false');
+    });
+    el('ah-search-wrap').style.display=(tab==='browse'||tab==='orders')?'':'none';
+    el('ah-create').classList.toggle('show',tab==='orders');
+    ahFeedback(null);
+    if(signedInUser)ahFetch(tab,el('ah-search').value);
+  }
+  function ahRefresh(){
+    if(!signedInUser||ahBusy)return;
+    ahFetch('characters','');
+    ahFetch(ahTab,el('ah-search').value);
+  }
+  function ahFetch(tab,q){
+    ahBusy=true;
+    if(tab===ahTab)el('ah-list').innerHTML='<p class="ah-state">'+esc(S.ahLoading)+'</p>';
+    external.invoke(JSON.stringify({function:'ah_data',parameters:{tab:tab,q:q||''}}));
+  }
+  function ahFeedback(kind,msg){
+    var f=el('ah-feedback');
+    if(!msg){f.className='feedback';f.innerHTML='';return}
+    f.className='feedback show '+kind;
+    f.innerHTML=(kind==='ok'?ICON_OK:kind==='err'?ICON_ERR:'')+'<span>'+esc(msg)+'</span>';
+  }
+  function ahCharacterId(){
+    var v=parseInt(el('ah-character').value,10);
+    return v>0?v:0;
+  }
+  function ahRenderCharacters(list){
+    ahCharacters=list||[];
+    var sel=el('ah-character');var keep=sel.value;sel.innerHTML='';
+    ahCharacters.forEach(function(c){
+      var o=document.createElement('option');
+      o.value=c.id>0?String(c.id):'';
+      o.textContent=(c.zeny==null?c.name:S.ahCharacterZeny(c.name,Number(c.zeny).toLocaleString('en-US')))
+        +(c.online?' ●':'');
+      o.disabled=!(c.id>0);
+      sel.appendChild(o);
+    });
+    if(keep)sel.value=keep;
+    var usable=ahCharacters.some(function(c){return c.id>0});
+    el('ah-character-note').style.display=usable?'none':'block';
+    el('ah-character-note').textContent=S.ahNoCharacter;
+    el('ah-order-submit').disabled=!usable||ahActionBusy;
+  }
+  function ahFmt(n){return Number(n||0).toLocaleString('en-US')}
+  function ahItemTitle(r){
+    var name=r.itemName||('#'+r.itemId);
+    return (r.refine>0?'+'+r.refine+' ':'')+name;
+  }
+  function ahMeta(parts){return parts.filter(Boolean).join(' · ')}
+  function ahRow(title,meta,priceHtml,actionsHtml){
+    return '<div class="ah-row"><div><b>'+esc(title)+'</b>'
+      +(meta?'<div class="meta">'+esc(meta)+'</div>':'')
+      +'</div><div class="ah-price">'+priceHtml+'</div>'
+      +'<div class="ah-actions">'+actionsHtml+'</div></div>';
+  }
+  function ahPrice(price,amount){
+    return ahFmt(price)+' '+esc(S.ahZeny)+'<small>'+esc(S.ahEach)
+      +(amount>1?' · ×'+ahFmt(amount):'')+'</small>';
+  }
+  function ahConfirmBtn(key,label,onclick,cls){
+    var confirming=ahConfirmKey===key;
+    return '<button class="'+(cls||'ah-buy')+(confirming?' confirm':'')+'" type="button" '
+      +(ahActionBusy?'disabled ':'')+'onclick="'+onclick+'">'
+      +esc(confirming?S.ahConfirm:label)+'</button>';
+  }
+  function ahArm(key){
+    if(ahConfirmKey===key){ahConfirmKey=null;clearTimeout(ahConfirmTimer);return true}
+    ahConfirmKey=key;
+    clearTimeout(ahConfirmTimer);
+    ahConfirmTimer=setTimeout(function(){ahConfirmKey=null;if(ahLastData)friheimAh(ahLastData)},6000);
+    return false;
+  }
+  function ahAct(action,params){
+    if(ahActionBusy)return;
+    ahActionBusy=true;
+    ahFeedback('info',S.ahWorking);
+    params.action=action;
+    external.invoke(JSON.stringify({function:'ah_action',parameters:params}));
+  }
+  function ahBuy(id,price,btn){
+    var qtyEl=btn.parentNode.querySelector('input');
+    var amount=Math.max(1,parseInt(qtyEl?qtyEl.value:'1',10)||1);
+    ahQty[id]=amount;
+    if(!ahArm('buy-'+id)){if(ahLastData)friheimAh(ahLastData);return}
+    ahAct('buy',{id:id,amount:amount,characterId:ahCharacterId()});
+  }
+  function ahCancel(kind,id){
+    if(!ahArm(kind+'-'+id)){if(ahLastData)friheimAh(ahLastData);return}
+    ahAct(kind,{id:id});
+  }
+  function ahCollect(id){
+    if(!ahArm('collect-'+id)){if(ahLastData)friheimAh(ahLastData);return}
+    ahAct('collect_claim',{id:id,characterId:ahCharacterId()});
+  }
+  function ahCreateOrder(btn){
+    var itemId=parseInt(el('ah-order-item').value,10);
+    var amount=parseInt(el('ah-order-amount').value,10);
+    var price=parseInt(el('ah-order-price').value,10);
+    if(!(itemId>0&&amount>0&&amount<=30000&&price>0)){
+      ahFeedback('err',S.ahOrderInvalid);return;
+    }
+    if(!ahArm('create-'+itemId+'-'+amount+'-'+price)){
+      btn.textContent=S.ahConfirm;btn.classList.add('confirm');
+      setTimeout(function(){btn.textContent=S.ahPlaceOrder;btn.classList.remove('confirm')},6000);
+      return;
+    }
+    btn.textContent=S.ahPlaceOrder;btn.classList.remove('confirm');
+    ahAct('create_order',{itemId:itemId,amount:amount,price:price,characterId:ahCharacterId()});
+  }
+  function friheimAhAction(d){
+    ahActionBusy=false;
+    if(d&&d.ok){ahFeedback('ok',d.message||'Done.');toast('ok',d.message||'Done.');}
+    else{ahFeedback('err',(d&&d.message)||S.ahUnavailable);toast('err',(d&&d.message)||S.ahUnavailable);}
+    ahRefresh();
+  }
+  function ahEmpty(msg){return '<p class="ah-state">'+esc(msg)+'</p>'}
+  function friheimAh(d){
+    ahBusy=false;
+    if(!d)return;
+    if(d.tab==='characters'){
+      if(!d.error)ahRenderCharacters(d.characters||[]);
+      return;
+    }
+    if(d.tab&&d.tab!==ahTab)return;
+    if(!d.error)ahLastData=d;
+    if(d.error){
+      var msg=d.error==='ah_not_available'?S.ahNotAvailable
+        :d.error==='unauthorized'?S.ahUnauthorized:S.ahUnavailable;
+      el('ah-list').innerHTML='<p class="ah-state"><b>'+esc(S.navAuction)+'</b><br>'+esc(msg)+'</p>';
+      return;
+    }
+    var usable=ahCharacterId()>0;
+    if(ahTab==='browse'){
+      var listings=d.listings||[];
+      el('ah-list').innerHTML=listings.length?listings.map(function(r){
+        var meta=ahMeta([r.sellerName?S.ahSeller(r.sellerName):'',
+          r.cards&&r.cards.length?S.ahCards(r.cards.length):'',
+          r.mine?S.ahMineTag:'',
+          r.expiresAt?S.ahExpires(String(r.expiresAt).slice(0,10)):'']);
+        var actions=r.mine?''
+          :'<input type="number" min="1" max="'+r.amount+'" value="'+(ahQty[r.id]||1)+'" aria-label="Amount">'
+           +ahConfirmBtn('buy-'+r.id,S.ahBuy,'ahBuy('+r.id+','+r.price+',this)');
+        if(!usable&&!r.mine)actions='<input type="number" value="1" disabled>'
+          +'<button class="ah-buy" type="button" disabled>'+esc(S.ahBuy)+'</button>';
+        return ahRow(ahItemTitle(r)+' ×'+ahFmt(r.amount),meta,ahPrice(r.price,r.amount),actions);
+      }).join(''):ahEmpty(S.ahEmptyBrowse);
+    }else if(ahTab==='orders'){
+      var orders=d.orders||[];
+      el('ah-list').innerHTML=orders.length?orders.map(function(r){
+        var meta=ahMeta([r.buyerName?S.ahBuyer(r.buyerName):'',r.mine?S.ahMineTag:'',
+          r.expiresAt?S.ahExpires(String(r.expiresAt).slice(0,10)):'']);
+        var actions=r.mine?ahConfirmBtn('cancel_order-'+r.id,S.ahCancel,
+          "ahCancel('cancel_order',"+r.id+')','ghost'):'';
+        return ahRow(ahItemTitle(r)+' ×'+ahFmt(r.amount),meta,ahPrice(r.price,r.amount),actions);
+      }).join(''):ahEmpty(S.ahEmptyOrders);
+    }else if(ahTab==='mine'){
+      var mine=(d.listings||[]).map(function(r){
+        return ahRow(ahItemTitle(r)+' ×'+ahFmt(r.amount),
+          ahMeta([S.ahBrowse,r.status||'',r.expiresAt?S.ahExpires(String(r.expiresAt).slice(0,10)):'']),
+          ahPrice(r.price,r.amount),
+          ahConfirmBtn('cancel_listing-'+r.id,S.ahCancel,"ahCancel('cancel_listing',"+r.id+')','ghost'));
+      }).concat((d.orders||[]).map(function(r){
+        return ahRow(ahItemTitle(r)+' ×'+ahFmt(r.amount),
+          ahMeta([S.ahOrders,r.status||'',r.expiresAt?S.ahExpires(String(r.expiresAt).slice(0,10)):'']),
+          ahPrice(r.price,r.amount),
+          ahConfirmBtn('cancel_order-'+r.id,S.ahCancel,"ahCancel('cancel_order',"+r.id+')','ghost'));
+      }));
+      el('ah-list').innerHTML=mine.length?mine.join(''):ahEmpty(S.ahEmptyMine);
+    }else if(ahTab==='claims'){
+      var claims=d.claims||[];
+      el('ah-list').innerHTML=claims.length?claims.map(function(r){
+        var isZeny=r.kind==='zeny'||(!r.itemId&&r.zeny>0);
+        var title=isZeny?ahFmt(r.zeny)+' '+S.ahZeny:ahItemTitle(r)+' ×'+ahFmt(r.amount);
+        var actions=usable?ahConfirmBtn('collect-'+r.id,S.ahCollect,'ahCollect('+r.id+')')
+          :'<button class="ah-buy" type="button" disabled>'+esc(S.ahCollect)+'</button>';
+        return ahRow(title,ahMeta([r.note||'',r.createdAt?String(r.createdAt).slice(0,10):'']),
+          isZeny?ahFmt(r.zeny)+' '+esc(S.ahZeny):'',actions);
+      }).join(''):ahEmpty(S.ahEmptyClaims);
+    }else if(ahTab==='history'){
+      var history=d.history||[];
+      el('ah-list').innerHTML=history.length?history.map(function(r){
+        var kind=r.kind==='sell'?S.ahHistorySell||'Sold':r.kind==='buy'?S.ahHistoryBuy||'Bought':r.kind;
+        return ahRow(kind+' — '+ahItemTitle(r)+' ×'+ahFmt(r.amount),
+          ahMeta([r.counterpart||'',r.createdAt?String(r.createdAt).slice(0,10):'']),
+          ahPrice(r.price,r.amount),'');
+      }).join(''):ahEmpty(S.ahEmptyHistory);
+    }
   }
 
   /* Automatic flow: opening the launcher is enough. No Setup button. */

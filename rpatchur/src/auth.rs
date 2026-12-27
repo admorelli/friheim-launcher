@@ -30,7 +30,7 @@ fn legacy_session_files() -> Vec<PathBuf> {
         .map(|realm| PathBuf::from(format!(".friheim-session-{realm}.json")))
         .collect()
 }
-const COOKIE_NAME: &str = "friheim_panel";
+pub(crate) const COOKIE_NAME: &str = "friheim_panel";
 
 #[derive(Serialize, Deserialize, Clone)]
 pub struct LauncherSession {
@@ -88,7 +88,7 @@ pub fn parse_session_cookie(set_cookie: &str) -> Option<String> {
     None
 }
 
-fn client() -> Result<reqwest::Client> {
+pub(crate) fn api_client() -> Result<reqwest::Client> {
     reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(15))
         .build()
@@ -97,7 +97,7 @@ fn client() -> Result<reqwest::Client> {
 
 pub async fn login(api_url: &str, username: &str, password: &str) -> Result<LauncherSession> {
     let base = validate_api_url(api_url)?;
-    let response = client()?
+    let response = api_client()?
         .post(format!("{base}/api/auth/login"))
         .header("X-Friheim-Panel", "1")
         .header(reqwest::header::CONTENT_TYPE, "application/json")
@@ -127,7 +127,7 @@ pub async fn register(
     elapsed_ms: u64,
 ) -> Result<LauncherSession> {
     let base = validate_api_url(api_url)?;
-    let response = client()?
+    let response = api_client()?
         .post(format!("{base}/api/register"))
         .header("X-Friheim-Panel", "1")
         .header(reqwest::header::CONTENT_TYPE, "application/json")
@@ -191,7 +191,7 @@ async fn session_from_response(
 pub async fn current_account(api_url: &str) -> Option<LauncherSession> {
     let session = load_session()?;
     let base = validate_api_url(api_url).ok()?;
-    let response = client()
+    let response = api_client()
         .ok()?
         .get(format!("{base}/api/me"))
         .header(reqwest::header::COOKIE, format!("{COOKIE_NAME}={}", session.token))
@@ -209,7 +209,7 @@ pub async fn current_account(api_url: &str) -> Option<LauncherSession> {
 pub async fn logout(api_url: &str) {
     if let Some(session) = load_session() {
         if let Ok(base) = validate_api_url(api_url) {
-            if let Ok(client) = client() {
+            if let Ok(client) = api_client() {
                 let _ = client
                     .post(format!("{base}/api/auth/logout"))
                     .header("X-Friheim-Panel", "1")
@@ -227,12 +227,12 @@ pub async fn logout(api_url: &str) {
 
 /// Panel data for the launcher Panel view, from the global account
 /// API with characters for the selected realm. The session token
-/// stays in Rust; only the API JSON reaches the page. The Auction House is not built yet, so the page renders
-/// its honest placeholder instead of fake listings.
+/// stays in Rust; only the API JSON reaches the page. The Auction
+/// House has its own view/module (`auction.rs`).
 pub async fn panel_data(realm: &str, api_url: &str) -> Result<serde_json::Value> {
     let base = validate_api_url(api_url)?;
     let session = load_session().ok_or_else(|| anyhow!("Not signed in"))?;
-    let client = client()?;
+    let client = api_client()?;
     let mut out = serde_json::json!({});
     let characters_path = format!("/api/me/characters?realm={realm}");
     for (key, path) in [
@@ -263,7 +263,7 @@ pub async fn panel_data(realm: &str, api_url: &str) -> Result<serde_json::Value>
 /// the page escapes every field before inserting it.
 pub async fn news(api_url: &str) -> Result<serde_json::Value> {
     let base = validate_api_url(api_url)?;
-    let response = client()?
+    let response = api_client()?
         .get(format!("{base}/api/news"))
         .send()
         .await
@@ -355,7 +355,7 @@ mod tests {
 pub async fn game_ticket(realm: &str, api_url: &str) -> Result<(String, String)> {
     let session = load_session().ok_or_else(|| anyhow!("Sign in first"))?;
     let base = validate_api_url(api_url)?;
-    let response = client()?
+    let response = api_client()?
         .post(format!("{base}/api/auth/game-ticket"))
         .header("X-Friheim-Panel", "1")
         .header(reqwest::header::CONTENT_TYPE, "application/json")

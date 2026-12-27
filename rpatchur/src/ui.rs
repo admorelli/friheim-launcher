@@ -744,6 +744,8 @@ fn handle_json_request(ctx: &UiContext, request: &str) {
                     "auth_login" => handle_auth_login(ctx, function_params),
                     "auth_register" => handle_auth_register(ctx, function_params),
                     "realm_select" => handle_realm_select(ctx, function_params),
+                    "ah_data" => handle_ah_data(ctx, function_params),
+                    "ah_action" => handle_ah_action(ctx, function_params),
                     "open_url" => handle_open_url(function_params),
                     _ => {
                         log::error!("Unknown function '{}'", function_name);
@@ -1024,6 +1026,59 @@ fn handle_news_data(ctx: &UiContext) {
             Err(_) => serde_json::json!({ "error": "news_unavailable" }),
         };
         ctx.eval(&format!("friheimNews({})", payload));
+    });
+}
+
+/// Auction House tab for the selected realm (Allan, 2026-12-27):
+/// Browse/Search, Buy Orders, Mine, Claims and History in the
+/// patcher, through the global account API with the launcher
+/// session. The realm always comes from Rust's selected realm,
+/// never from the page, and the session token never reaches it.
+fn handle_ah_data(ctx: &UiContext, parameters: Value) {
+    let tab = parameters["tab"].as_str().unwrap_or_default().to_string();
+    let query = parameters["q"].as_str().unwrap_or_default().to_string();
+    let ctx = ctx.clone();
+    let realm = selected_realm(&ctx);
+    let api_url = global_api_url(&ctx);
+    thread::spawn(move || {
+        let payload = match tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        {
+            Ok(runtime) => runtime.block_on(crate::auction::ah_data(
+                &realm.id, &api_url, &tab, &query,
+            )),
+            Err(_) => serde_json::json!({ "error": "ah_unavailable", "tab": tab }),
+        };
+        ctx.eval(&format!("friheimAh({})", payload));
+    });
+}
+
+/// One Auction House intent (buy, cancel, create buy order, collect
+/// claim). Rust validates ids/amounts; the API/server re-validate
+/// ownership and escrow. The result message is relayed honestly.
+fn handle_ah_action(ctx: &UiContext, parameters: Value) {
+    let action = parameters["action"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    let ctx = ctx.clone();
+    let realm = selected_realm(&ctx);
+    let api_url = global_api_url(&ctx);
+    thread::spawn(move || {
+        let payload = match tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        {
+            Ok(runtime) => runtime.block_on(crate::auction::ah_action(
+                &realm.id, &api_url, &action, &parameters,
+            )),
+            Err(_) => serde_json::json!({
+                "ok": false,
+                "message": "Auction House unavailable right now. Nothing was changed."
+            }),
+        };
+        ctx.eval(&format!("friheimAhAction({})", payload));
     });
 }
 

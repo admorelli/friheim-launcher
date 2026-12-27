@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 
+mod auction;
 mod auth;
 mod messages;
 mod patch_check;
