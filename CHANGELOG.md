@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.4.11] - 2026-12-27
+### Added
+- Auction House view in the launcher (Browse/Search, Buy Orders, Mine,
+  Claims, History) for the selected realm, through the global account
+  API with the existing launcher session. Honest not-available state
+  until the API implements the contract in ;
+  no fake listings.
+
 ## [0.3.0] - 2021-05-07
 ### Added
 - Add a new `manual_patch` binding for allowing users to apply manual patches
