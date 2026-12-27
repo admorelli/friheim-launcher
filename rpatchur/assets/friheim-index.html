@@ -214,8 +214,9 @@
   .ah-state b{color:var(--fri-text)}
   #ah-feedback{display:none}
   #ah-feedback.show{display:flex}
-  .ah-create{display:none}
-  .ah-create.show{display:block}
+  .ah-ingame{display:none}
+  .ah-ingame.show{display:block}
+  .ah-ingame p{margin:0}
   @media (max-width:640px){.ah-row{grid-template-columns:minmax(0,1fr) auto}
     .ah-actions{grid-column:1/-1}}
 
@@ -397,7 +398,8 @@
   <!-- Auction House view: Browse/Search, Buy Orders, Mine, Claims,
        History for the selected realm, via the global account API.
        The session stays in Rust; this page never sees a password
-       or token, and shows no listings until the API answers. -->
+       or token. Creating buy orders, selling and collecting claims
+       are in game only (@ah) — there is no API for them. -->
   <section class="view" id="view-auction" aria-labelledby="auction-title">
     <h2 id="auction-title" data-i18n="navAuction">Auction House</h2>
     <p class="lede"><span data-i18n="ahLede">Buy and sell with the whole realm — no alt vending. Fixed prices, buy orders with zeny escrow, offline sales.</span>
@@ -420,28 +422,18 @@
           <select id="ah-character" aria-label="Character"></select></label>
         <label class="grow" id="ah-search-wrap"><span data-i18n="ahSearch">Search items</span>
           <input id="ah-search" type="search" maxlength="64" data-i18n-ph="ahSearchPh"
-            placeholder="Item name…" onkeydown="if(event.key==='Enter')ahRefresh()"></label>
+            placeholder="Item ID or name…" onkeydown="if(event.key==='Enter')ahRefresh()"></label>
         <button class="ghost" type="button" onclick="ahRefresh()" data-i18n="ahRefresh">Refresh</button>
       </div>
       <p class="empty" id="ah-character-note" style="display:none"></p>
       <div class="feedback" id="ah-feedback" role="status"></div>
-      <section class="panel ah-create" id="ah-create">
-        <h3 data-i18n="ahCreateOrder">Place a buy order</h3>
-        <p data-i18n="ahCreateOrderNote">Your zeny is held in escrow by the server until the order fills, expires or you cancel it. Items arrive as a claim.</p>
-        <div class="ah-toolbar">
-          <label><span data-i18n="ahItemId">Item ID</span>
-            <input id="ah-order-item" type="number" min="1" step="1" inputmode="numeric"></label>
-          <label><span data-i18n="ahAmount">Amount</span>
-            <input id="ah-order-amount" type="number" min="1" max="30000" step="1" value="1" inputmode="numeric"></label>
-          <label><span data-i18n="ahPriceEach">Price each (zeny)</span>
-            <input id="ah-order-price" type="number" min="1" step="1" inputmode="numeric"></label>
-          <button class="ah-buy" id="ah-order-submit" type="button" onclick="ahCreateOrder(this)" data-i18n="ahPlaceOrder">Place order</button>
-        </div>
+      <section class="panel ah-ingame" id="ah-ingame">
+        <p class="ah-state" id="ah-ingame-text"></p>
       </section>
       <div class="ah-list" id="ah-list" role="status">
         <p class="ah-state" data-i18n="ahLoading">Loading Auction House…</p>
       </div>
-      <p class="empty" data-i18n="ahNote">Selling from your inventory happens in game (@ah / Auction House NPC); the launcher covers browsing, buying, buy orders, cancelling, claims and history. Every action is confirmed by the server — nothing here can invent items or zeny.</p>
+      <p class="empty" data-i18n="ahNote">Selling, placing buy orders and collecting claims happen in game (@ah); the launcher covers browsing, buying with an offline character, cancelling, claims and history. Bought items land in Claims. Every action is confirmed by the server — nothing here can invent items or zeny.</p>
     </div>
   </section>
 
@@ -557,30 +549,29 @@
     ahLockedTitle:'Sign in to open the Auction House',
     ahLockedBody:'Listings, buy orders, claims and history live behind your Friheim account, per realm. One account for launcher, panel and game.',
     ahBrowse:'Browse', ahOrders:'Buy Orders', ahMine:'Mine', ahClaims:'Claims', ahHistory:'History',
-    ahCharacter:'Character', ahSearch:'Search items', ahSearchPh:'Item name\u2026', ahRefresh:'Refresh',
+    ahCharacter:'Character', ahSearch:'Search items', ahSearchPh:'Item ID or name\u2026', ahRefresh:'Refresh',
     ahLoading:'Loading Auction House\u2026',
-    ahNotAvailable:'The Auction House API is not answering in the launcher yet, so no listings are shown here \u2014 nothing is invented. Trading still works in game; this view lights up as soon as the API does.',
+    ahNotAvailable:'The Auction House API is not answering on this server, so no listings are shown here \u2014 nothing is invented. Trading still works in game with @ah.',
     ahUnavailable:'Auction House data is unavailable right now (offline or API down). Your sign-in and Play are unaffected; try Refresh in a moment.',
     ahUnauthorized:'Your session expired. Sign in again to use the Auction House.',
-    ahEmptyBrowse:'No listings match. Try another search, or place a buy order.',
+    ahEmptyBrowse:'No listings match. Try another search, or place a buy order in game with @ah orders.',
     ahEmptyOrders:'No buy orders match right now.',
     ahEmptyMine:'You have no active listings or buy orders on this realm.',
-    ahEmptyClaims:'Nothing waiting to collect.',
+    ahEmptyClaims:'Nothing waiting to collect. Bought items and sale zeny land here.',
     ahEmptyHistory:'No Auction House history yet on this realm.',
-    ahBuy:'Buy', ahCancel:'Cancel', ahCollect:'Collect', ahConfirm:'Confirm?',
+    ahBuy:'Buy', ahCancel:'Cancel', ahConfirm:'Confirm?', ahOnline:'online',
     ahSeller:function(n){return 'Seller: '+n;}, ahBuyer:function(n){return 'Buyer: '+n;},
     ahEach:'each', ahExpires:function(d){return 'Expires '+d;},
     ahCards:function(n){return n+(n===1?' card':' cards');},
     ahMineTag:'Yours', ahZeny:'zeny',
-    ahCreateOrder:'Place a buy order',
-    ahCreateOrderNote:'Your zeny is held in escrow by the server until the order fills, expires or you cancel it. Items arrive as a claim.',
-    ahItemId:'Item ID', ahAmount:'Amount', ahPriceEach:'Price each (zeny)', ahPlaceOrder:'Place order',
-    ahOrderInvalid:'Check the item ID, amount and price \u2014 all must be positive whole numbers.',
-    ahNoCharacter:'No character selected: buy, collect and buy-order actions need a character on this realm (the API must expose its id and zeny). Browsing still works.',
+    ahOrdersInGame:'Placing a buy order is in game only (@ah orders): your zeny is escrowed from the character you are playing. Here you can browse open buy orders and cancel your own; cancelled escrow returns through Claims.',
+    ahClaimsInGame:'Collecting is in game only (@ah claims): items and zeny are delivered to the character you are playing. Everything waiting for you is listed below.',
+    ahCollectInGame:'Collect in game: @ah claims',
+    ahNoCharacter:'Buying needs an offline character on this realm to pay the zeny (log it out of the game first). Browsing, cancelling, claims and history still work.',
     ahCharacterZeny:function(name,zeny){return name+' \u00b7 '+zeny+' zeny';},
-    ahNote:'Selling from your inventory happens in game (@ah / Auction House NPC); the launcher covers browsing, buying, buy orders, cancelling, claims and history. Every action is confirmed by the server \u2014 nothing here can invent items or zeny.',
+    ahNote:'Selling, placing buy orders and collecting claims happen in game (@ah); the launcher covers browsing, buying with an offline character, cancelling, claims and history. Bought items land in Claims. Every action is confirmed by the server \u2014 nothing here can invent items or zeny.',
     ahOpen:'Open Auction House',
-    ahPanel:'Browse, buy, place buy orders and collect claims for the selected realm.',
+    ahPanel:'Browse, buy and cancel for the selected realm; selling, buy orders and collecting are in game (@ah).',
     ahWorking:'Working\u2026', ahHistoryBuy:'Bought', ahHistorySell:'Sold',
     panelLede:'Your characters, weekly allowance and the Auction House \u2014 the same account as the game.',
     panelLockedTitle:'Sign in to see your panel',
@@ -594,7 +585,7 @@
     manuals:'Battle Manuals', gums:'Bubble Gums',
     allowanceOf:function(used,total){return used+' of '+total+' claimed this week';},
     creditsSoon:'Shop credits are not live yet \u2014 no balance is shown until they are.',
-    ahSoon:'Browse, buy, place buy orders and collect claims for the selected realm.',
+    ahSoon:'Browse, buy and cancel for the selected realm; selling, buy orders and collecting are in game (@ah).',
     baseJob:function(b,j){return 'Base '+b+' \u00b7 Job '+j;},
     onlineNow:'Online now', lastMap:function(m){return 'Last map: '+m;},
     accountLede:'One Friheim account for every server \u2014 sign in once, then pick Pure, Swift or Storm on the Play view. Characters stay separate per server. Play uses a one-time ticket; the client never asks for your password.',
@@ -1211,7 +1202,8 @@
       el('ah-tab-'+t).setAttribute('aria-selected',t===tab?'true':'false');
     });
     el('ah-search-wrap').style.display=(tab==='browse'||tab==='orders')?'':'none';
-    el('ah-create').classList.toggle('show',tab==='orders');
+    el('ah-ingame').classList.toggle('show',tab==='orders'||tab==='claims');
+    el('ah-ingame-text').textContent=tab==='claims'?S.ahClaimsInGame:S.ahOrdersInGame;
     ahFeedback(null);
     if(signedInUser)ahFetch(tab,el('ah-search').value);
   }
@@ -1235,6 +1227,10 @@
     var v=parseInt(el('ah-character').value,10);
     return v>0?v:0;
   }
+  function ahCharacterUsable(){
+    var id=ahCharacterId();
+    return id>0&&ahCharacters.some(function(c){return c.id===id&&!c.online});
+  }
   function ahRenderCharacters(list){
     ahCharacters=list||[];
     var sel=el('ah-character');var keep=sel.value;sel.innerHTML='';
@@ -1242,15 +1238,21 @@
       var o=document.createElement('option');
       o.value=c.id>0?String(c.id):'';
       o.textContent=(c.zeny==null?c.name:S.ahCharacterZeny(c.name,Number(c.zeny).toLocaleString('en-US')))
-        +(c.online?' ●':'');
-      o.disabled=!(c.id>0);
+        +(c.online?' \u00b7 '+S.ahOnline:'');
+      // The payer must be offline: the API debits its zeny and
+      // refuses online characters, so they cannot be picked.
+      o.disabled=!(c.id>0)||!!c.online;
       sel.appendChild(o);
     });
     if(keep)sel.value=keep;
-    var usable=ahCharacters.some(function(c){return c.id>0});
+    if(!ahCharacterUsable()){
+      var first=ahCharacters.filter(function(c){return c.id>0&&!c.online})[0];
+      if(first)sel.value=String(first.id);
+    }
+    var usable=ahCharacterUsable();
     el('ah-character-note').style.display=usable?'none':'block';
     el('ah-character-note').textContent=S.ahNoCharacter;
-    el('ah-order-submit').disabled=!usable||ahActionBusy;
+    if(ahLastData)friheimAh(ahLastData);
   }
   function ahFmt(n){return Number(n||0).toLocaleString('en-US')}
   function ahItemTitle(r){
@@ -1290,33 +1292,14 @@
   }
   function ahBuy(id,price,btn){
     var qtyEl=btn.parentNode.querySelector('input');
-    var amount=Math.max(1,parseInt(qtyEl?qtyEl.value:'1',10)||1);
-    ahQty[id]=amount;
+    var quantity=Math.max(1,parseInt(qtyEl?qtyEl.value:'1',10)||1);
+    ahQty[id]=quantity;
     if(!ahArm('buy-'+id)){if(ahLastData)friheimAh(ahLastData);return}
-    ahAct('buy',{id:id,amount:amount,characterId:ahCharacterId()});
+    ahAct('buy',{id:id,charId:ahCharacterId(),quantity:quantity});
   }
   function ahCancel(kind,id){
     if(!ahArm(kind+'-'+id)){if(ahLastData)friheimAh(ahLastData);return}
     ahAct(kind,{id:id});
-  }
-  function ahCollect(id){
-    if(!ahArm('collect-'+id)){if(ahLastData)friheimAh(ahLastData);return}
-    ahAct('collect_claim',{id:id,characterId:ahCharacterId()});
-  }
-  function ahCreateOrder(btn){
-    var itemId=parseInt(el('ah-order-item').value,10);
-    var amount=parseInt(el('ah-order-amount').value,10);
-    var price=parseInt(el('ah-order-price').value,10);
-    if(!(itemId>0&&amount>0&&amount<=30000&&price>0)){
-      ahFeedback('err',S.ahOrderInvalid);return;
-    }
-    if(!ahArm('create-'+itemId+'-'+amount+'-'+price)){
-      btn.textContent=S.ahConfirm;btn.classList.add('confirm');
-      setTimeout(function(){btn.textContent=S.ahPlaceOrder;btn.classList.remove('confirm')},6000);
-      return;
-    }
-    btn.textContent=S.ahPlaceOrder;btn.classList.remove('confirm');
-    ahAct('create_order',{itemId:itemId,amount:amount,price:price,characterId:ahCharacterId()});
   }
   function friheimAhAction(d){
     ahActionBusy=false;
@@ -1340,7 +1323,7 @@
       el('ah-list').innerHTML='<p class="ah-state"><b>'+esc(S.navAuction)+'</b><br>'+esc(msg)+'</p>';
       return;
     }
-    var usable=ahCharacterId()>0;
+    var usable=ahCharacterUsable();
     if(ahTab==='browse'){
       var listings=d.listings||[];
       el('ah-list').innerHTML=listings.length?listings.map(function(r){
@@ -1349,7 +1332,7 @@
           r.mine?S.ahMineTag:'',
           r.expiresAt?S.ahExpires(String(r.expiresAt).slice(0,10)):'']);
         var actions=r.mine?''
-          :'<input type="number" min="1" max="'+r.amount+'" value="'+(ahQty[r.id]||1)+'" aria-label="Amount">'
+          :'<input type="number" min="1" max="'+r.amount+'" value="'+(ahQty[r.id]||1)+'" aria-label="Quantity">'
            +ahConfirmBtn('buy-'+r.id,S.ahBuy,'ahBuy('+r.id+','+r.price+',this)');
         if(!usable&&!r.mine)actions='<input type="number" value="1" disabled>'
           +'<button class="ah-buy" type="button" disabled>'+esc(S.ahBuy)+'</button>';
@@ -1382,10 +1365,10 @@
       el('ah-list').innerHTML=claims.length?claims.map(function(r){
         var isZeny=r.kind==='zeny'||(!r.itemId&&r.zeny>0);
         var title=isZeny?ahFmt(r.zeny)+' '+S.ahZeny:ahItemTitle(r)+' ×'+ahFmt(r.amount);
-        var actions=usable?ahConfirmBtn('collect-'+r.id,S.ahCollect,'ahCollect('+r.id+')')
-          :'<button class="ah-buy" type="button" disabled>'+esc(S.ahCollect)+'</button>';
-        return ahRow(title,ahMeta([r.note||'',r.createdAt?String(r.createdAt).slice(0,10):'']),
-          isZeny?ahFmt(r.zeny)+' '+esc(S.ahZeny):'',actions);
+        return ahRow(title,ahMeta([r.note||'',
+          r.cards&&r.cards.length?S.ahCards(r.cards.length):'',
+          r.createdAt?String(r.createdAt).slice(0,10):'',S.ahCollectInGame]),
+          isZeny?ahFmt(r.zeny)+' '+esc(S.ahZeny):'','');
       }).join(''):ahEmpty(S.ahEmptyClaims);
     }else if(ahTab==='history'){
       var history=d.history||[];

@@ -1054,8 +1054,9 @@ fn handle_ah_data(ctx: &UiContext, parameters: Value) {
     });
 }
 
-/// One Auction House intent (buy, cancel, create buy order, collect
-/// claim). Rust validates ids/amounts; the API/server re-validate
+/// One Auction House intent (buy, cancel listing/order; creating
+/// buy orders and collecting claims are in game only). Rust
+/// validates ids/amounts; the API/server re-validate
 /// ownership and escrow. The result message is relayed honestly.
 fn handle_ah_action(ctx: &UiContext, parameters: Value) {
     let action = parameters["action"]

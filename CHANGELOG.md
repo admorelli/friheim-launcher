@@ -6,9 +6,11 @@
 ### Added
 - Auction House view in the launcher (Browse/Search, Buy Orders, Mine,
   Claims, History) for the selected realm, through the global account
-  API with the existing launcher session. Honest not-available state
-  until the API implements the contract in ;
-  no fake listings.
+  API with the existing launcher session: buy with an offline
+  character and cancel my listings/orders. Creating buy orders,
+  selling and collecting claims stay in game (@ah) — there is no API
+  for them and the launcher does not fake them. See
+  docs/auction-house.md for the real contract.
 
 ## [0.3.0] - 2021-05-07
 ### Added

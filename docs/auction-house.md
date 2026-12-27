@@ -2,13 +2,32 @@
 
 Allan asked on 2026-12-27 for a graphical Auction House window in
 game, on the site **and in the patcher/launcher**. This document is
-the launcher side: the view, the bridge and the API contract it
-expects. The server (`friheim-server`,
+the launcher side: the view, the bridge and the real API contract
+it speaks. The server (`friheim-server`,
 `npc/custom/friheim/auction_house.txt`) stays authoritative for
-items, zeny and escrow; the API (`friheim-api`) is the only thing
-the launcher talks to. Selling from a character's inventory stays
-in game — the launcher cannot see inventory, and pretending
-otherwise would be fake UI.
+items, zeny and escrow; the API (`friheim-api`, `AuctionHouse.cs`)
+is the only thing the launcher talks to.
+
+## What is in the launcher, and what stays in game
+
+In the launcher (per selected realm): browse/search listings, open
+buy orders, my listings + buy orders, pending claims, history,
+buying a listing, and cancelling my listing or buy order.
+
+In game only (`@ah`), because they need a live inventory/zeny:
+listing an item for sale, **placing a buy order**, selling into a
+buy order, and **collecting claims**. There is no API endpoint for
+creating a buy order or collecting a claim, and the launcher does
+not fake them: the Buy Orders and Claims tabs say so, and the Rust
+bridge refuses `create_order` / `collect_claim` actions outright.
+
+Buying from the launcher debits zeny from one of your own
+characters, which must be **offline** (the API locks the character
+row and refuses online characters); online characters are shown in
+the picker but cannot be selected to pay. The bought item lands in
+Claims — collect it in game with `@ah claims`. Cancelling returns
+the escrowed items/zeny through Claims the same way (5% sale tax
+applies to the seller's proceeds, as in game).
 
 ## View
 
@@ -16,17 +35,22 @@ Rail entry **Auction House** (Play / News / Panel / Auction House /
 Account / Settings), Play footer always visible, English-first.
 Tabs, always for the realm selected on the Play view:
 
-- **Browse** — search (`q`) + fixed-price listings, quantity + Buy.
-- **Buy Orders** — open buy orders, plus placing a new one
-  (item ID, amount, price each; zeny escrowed by the server).
+- **Browse** — search (item ID or seller name) + fixed-price
+  listings, quantity + Buy (two-step confirm).
+- **Buy Orders** — open buy orders (search by item ID or buyer),
+  Cancel on my own; placing one is in game (`@ah orders`).
 - **Mine** — my active listings and buy orders, with Cancel.
-- **Claims** — pending zeny/item claims, with Collect.
+- **Claims** — pending zeny/item claims, read-only here; collect
+  in game (`@ah claims`).
 - **History** — my buys and sells.
 
-Every mutating action is two-step in the UI (action → Confirm?)
-and its result message comes from the API. A character picker
-chooses which character pays/receives; without a usable character
-the actions are disabled and browsing still works.
+Item names are Gravity data and are not shipped by the API, so
+rows honestly show `#<itemId>` with refine/cards from `props`.
+
+The page is embedded in the payload (`rpatchur/assets/
+friheim-index.html`) and mirrored at `patch-server/public/
+index.html` for configs whose `index_url` points at the local
+patch server; keep the two in sync.
 
 ## Bridge and session safety
 
@@ -34,52 +58,47 @@ The page never sees the password or the session token. It sends
 `ah_data` / `ah_action` intents over the existing IPC bridge;
 Rust (`rpatchur/src/auction.rs`) attaches the global launcher
 session cookie, pins the realm to Rust's selected realm (never a
-page-supplied one), validates ids/amounts/prices, caps and strips
-every API response before the page renders it, and the page escapes
-all fields. Unknown tabs/actions are refused in Rust, so the page
-cannot steer the session to an arbitrary endpoint.
+page-supplied one), validates ids/quantities, caps and strips
+every API response before the page renders it, and the page
+escapes all fields. Unknown tabs/actions are refused in Rust, so
+the page cannot steer the session to an arbitrary endpoint.
 
-## Expected API contract
+## Real API contract (live)
 
 Global account API, session cookie `friheim_panel`, POSTs also
 carry `X-Friheim-Panel: 1` (same as the rest of the panel API).
-`realm` is `pure` | `swift` | `storm` on every call.
+`realm` is `pure` | `swift` | `storm`, always as a **query**
+parameter — never in the body.
 
 | Call | Response (200) |
 | --- | --- |
-| `GET /api/ah/listings?realm=&q=&limit=50` | `{listings:[{id,itemId,itemName,amount,price,refine,cards:[…],sellerName,status,expiresAt,mine}]}` |
-| `GET /api/ah/orders?realm=&q=&limit=50` | `{orders:[{id,itemId,itemName,amount,price,buyerName,status,expiresAt,mine}]}` |
-| `GET /api/ah/mine?realm=` | `{listings:[…], orders:[…]}` (same row shapes) |
-| `GET /api/ah/claims?realm=` | `{claims:[{id,kind:"zeny"\|"item",zeny,itemId,itemName,amount,refine,note,createdAt}]}` |
-| `GET /api/ah/history?realm=&limit=50` | `{history:[{id,kind:"buy"\|"sell",itemId,itemName,amount,price,counterpart,createdAt}]}` |
-| `POST /api/ah/listings/{id}/buy` `{realm,amount,characterId}` | `{message}` |
-| `POST /api/ah/listings/{id}/cancel` `{realm}` | `{message}` |
-| `POST /api/ah/orders` `{realm,itemId,amount,price,characterId}` | `{message}` |
-| `POST /api/ah/orders/{id}/cancel` `{realm}` | `{message}` |
-| `POST /api/ah/claims/{id}/collect` `{realm,characterId}` | `{message}` |
+| `GET /api/ah/listings?realm=&q=&limit=50` | `{realm,provisioned,total,limit,offset,items:[{id,mine,sellerName,itemId,amount,price,props:{refine,cards,…},status,createdAt,expiresAt}]}` |
+| `GET /api/ah/orders?realm=&q=&limit=50` | `{…,items:[{id,mine,buyerName,itemId,amount,price,escrow,status,createdAt,expiresAt}]}` |
+| `GET /api/ah/mine?realm=` | `{realm,provisioned,listings:[…],orders:[…]}` (same row shapes) |
+| `GET /api/ah/claims?realm=` | `{realm,provisioned,items:[{id,kind,zeny,itemId,amount,props,note,createdAt}],collectInGame:"@ah claims"}` |
+| `GET /api/ah/history?realm=&limit=50` | `{realm,provisioned,items:[{id,kind:"buy"\|"sell",itemId,amount,price,counterpart,createdAt}]}` |
+| `GET /api/ah/characters?realm=` | `{realm,provisioned,characters:[{charId,name,baseLevel,jobLevel,map,online,zeny}]}` |
+| `POST /api/ah/listings/{id}/buy?realm=` body `{charId,quantity}` | `{ok,realm,listingId,itemId,quantity,price,total,tax,proceeds,remaining,collectInGame}` |
+| `POST /api/ah/listings/{id}/cancel?realm=` body `{}` | `{ok,realm,listingId,returned,collectInGame}` |
+| `POST /api/ah/orders/{id}/cancel?realm=` body `{}` | `{ok,realm,orderId,escrowReturned,collectInGame}` |
 
-Notes for the API front:
+Notes:
 
-- `price` is zeny **each**; `amount` is units remaining.
-- `itemName` should be resolved server-side (the launcher has no
-  item database); without it the view honestly shows `#<itemId>`.
+- `price` is zeny **each**; `amount` is units remaining; search
+  `q` matches an item ID or the seller/buyer name.
 - `mine` marks the caller's own rows (Buy hidden, Cancel shown).
-- The character picker reads `GET /api/me/characters?realm=`, which
-  must additionally expose each character's `id` and `zeny` for
-  buy/collect/create-order to enable. Until then those actions stay
-  disabled with an honest note; browsing works regardless.
-- Errors: `401` session expired, `501`/`404`/`410` not available
-  yet, anything else unavailable. Error bodies may carry
-  `{message}`; it is relayed (capped) to the player.
-- Read-side field aliases are tolerated (`name`, `qty`, `seller`,
-  `card1`…`card4`, snake_case), so naming alone never needs a
-  launcher rebuild.
-
-## Honest states
-
-Until the API implements the contract (today
-`GET /api/ah/listings` is an authenticated `501` stub), the view
-says the Auction House API is not answering in the launcher yet,
-shows **no listings**, and notes trading still works in game.
-Offline/API-down and expired-session states are distinct, and none
-of them touches Play or update state.
+- Action responses carry structured fields, not a `message`; the
+  launcher relays what happened (quantity/total/returned escrow)
+  and that collection is in game. Errors are `{error,message}`
+  and the message is relayed (capped): `401` session expired,
+  `404`/`409` listing/order/character state (e.g. character
+  online, insufficient zeny), `410`/`501` API not available on
+  that server, `503` unavailable. Nothing is shown as done unless
+  the API confirmed it.
+- An account that has not entered a realm yet gets
+  `provisioned:false` with empty rows on reads, and a clear
+  "enter this server in game once first" error on actions.
+- Read-side field aliases are still tolerated (`name`, `qty`,
+  `seller`, `card1`…`card4`, snake_case), so naming alone never
+  needs a launcher rebuild; the live shapes above are what the
+  tests pin.

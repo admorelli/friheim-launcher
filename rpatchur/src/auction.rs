@@ -9,25 +9,32 @@
 //! authoritative for items, zeny and escrow; nothing here invents
 //! listings, balances or outcomes.
 //!
-//! Expected API contract (documented in `docs/auction-house.md`):
-//! all endpoints live on the global account API, take `realm`
-//! (`pure`/`swift`/`storm`), require the `friheim_panel` session
+//! Real API contract (live, `friheim-api` `AuctionHouse.cs`,
+//! documented in `docs/auction-house.md`): all endpoints live on
+//! the global account API, take `realm` (`pure`/`swift`/`storm`)
+//! as a **query** parameter, require the `friheim_panel` session
 //! cookie, and POSTs also carry `X-Friheim-Panel: 1` like the rest
 //! of the panel API.
 //!
-//! - `GET  /api/ah/listings?realm=&q=&limit=50`  browse/search
-//! - `GET  /api/ah/orders?realm=&q=&limit=50`    buy orders
-//! - `GET  /api/ah/mine?realm=`                  my listings+orders
-//! - `GET  /api/ah/claims?realm=`                pending claims
-//! - `GET  /api/ah/history?realm=&limit=50`      my history
-//! - `POST /api/ah/listings/{id}/buy`     `{realm, amount, characterId}`
-//! - `POST /api/ah/listings/{id}/cancel`  `{realm}`
-//! - `POST /api/ah/orders`                `{realm, itemId, amount, price, characterId}`
-//! - `POST /api/ah/orders/{id}/cancel`    `{realm}`
-//! - `POST /api/ah/claims/{id}/collect`   `{realm, characterId}`
+//! - `GET  /api/ah/listings?realm=&q=&limit=50`   browse/search
+//! - `GET  /api/ah/orders?realm=&q=&limit=50`     buy orders
+//! - `GET  /api/ah/mine?realm=`                   my listings+orders
+//! - `GET  /api/ah/claims?realm=`                 pending claims
+//! - `GET  /api/ah/history?realm=&limit=50`       my history
+//! - `GET  /api/ah/characters?realm=`             payer picker (zeny, online)
+//! - `POST /api/ah/listings/{id}/buy?realm=`      `{charId, quantity}`
+//! - `POST /api/ah/listings/{id}/cancel?realm=`   `{}`
+//! - `POST /api/ah/orders/{id}/cancel?realm=`     `{}`
 //!
-//! Until the API implements these, it answers 501/404/410 and the
-//! page shows an honest "not available yet" state — no fake data.
+//! There is deliberately **no** create-buy-order and **no**
+//! collect-claim endpoint: both need a live inventory/zeny, so
+//! they stay in game (`@ah orders` / `@ah claims`), as does
+//! listing an item for sale. The view says so instead of faking
+//! them, and this module refuses those actions. Buying debits an
+//! offline character; the item lands in Claims to collect in game.
+//! Item names are Gravity data and are not shipped by the API, so
+//! rows honestly show `#<itemId>`; refine/cards arrive under
+//! `props`.
 //! Field aliases are accepted on read (`itemName`/`name`,
 //! `amount`/`qty`, `sellerName`/`seller`, …) so the panel API front
 //! can land without a launcher rebuild for naming alone.
@@ -46,11 +53,11 @@ pub fn tab_path(tab: &str) -> Option<&'static str> {
         "mine" => Some("/api/ah/mine"),
         "claims" => Some("/api/ah/claims"),
         "history" => Some("/api/ah/history"),
-        // Character picker for buy/collect/create-order. The panel
-        // characters endpoint must also expose `id` and `zeny` for
-        // those actions; without them the page disables the actions
-        // honestly instead of guessing a character.
-        "characters" => Some("/api/me/characters"),
+        // Character picker for buying: the AH characters endpoint
+        // exposes `charId`, `zeny` and `online` (the payer must be
+        // offline); without a usable character the page disables
+        // Buy honestly instead of guessing one.
+        "characters" => Some("/api/ah/characters"),
         _ => None,
     }
 }
@@ -101,7 +108,10 @@ async fn ah_data_inner(
     let response = api_client()
         .map_err(|_| "ah_unavailable")?
         .get(url)
-        .header(reqwest::header::COOKIE, format!("{COOKIE_NAME}={}", session.token))
+        .header(
+            reqwest::header::COOKIE,
+            format!("{COOKIE_NAME}={}", session.token),
+        )
         .send()
         .await
         .map_err(|_| "ah_unavailable")?;
@@ -134,6 +144,69 @@ fn positive_id(params: &Value, key: &str) -> Result<u64> {
         .ok_or_else(|| anyhow!("Invalid {key}."))
 }
 
+/// Build the exact API request for one action: `realm` in the
+/// query string, never in the body. Create-buy-order and
+/// collect-claim have no API endpoint (in game only), so they are
+/// refused here even if an old page asks for them.
+fn action_request(realm: &str, action: &str, params: &Value) -> Result<(String, Value)> {
+    match action {
+        "buy" => {
+            let id = positive_id(params, "id")?;
+            let quantity = positive_id(params, "quantity")?;
+            if quantity > 30_000 {
+                return Err(anyhow!("Quantity is too large."));
+            }
+            Ok((
+                format!("/api/ah/listings/{id}/buy?realm={realm}"),
+                json!({ "charId": positive_id(params, "charId")?, "quantity": quantity }),
+            ))
+        }
+        "cancel_listing" => Ok((
+            format!(
+                "/api/ah/listings/{}/cancel?realm={realm}",
+                positive_id(params, "id")?
+            ),
+            json!({}),
+        )),
+        "cancel_order" => Ok((
+            format!(
+                "/api/ah/orders/{}/cancel?realm={realm}",
+                positive_id(params, "id")?
+            ),
+            json!({}),
+        )),
+        "create_order" | "collect_claim" => Err(anyhow!(
+            "That is in game only (@ah orders / @ah claims). Nothing was changed."
+        )),
+        _ => Err(anyhow!("Unknown Auction House action.")),
+    }
+}
+
+/// The API answers actions with structured fields, not a message:
+/// relay what actually happened, including where the item/zeny
+/// landed (Claims, collected in game).
+fn success_message(action: &str, parsed: &Value) -> String {
+    if let Some(message) = parsed["message"].as_str().filter(|m| !m.is_empty()) {
+        return message.chars().take(300).collect();
+    }
+    match action {
+        "buy" => format!(
+            "Bought \u{d7}{} for {} zeny. Collect it in game with @ah claims.",
+            parsed["quantity"].as_u64().unwrap_or(0),
+            parsed["total"].as_u64().unwrap_or(0)
+        ),
+        "cancel_listing" => format!(
+            "Listing cancelled. {} item(s) returned to Claims \u{2014} collect in game with @ah claims.",
+            parsed["returned"].as_u64().unwrap_or(0)
+        ),
+        "cancel_order" => format!(
+            "Buy order cancelled. {} zeny escrow returned to Claims \u{2014} collect in game with @ah claims.",
+            parsed["escrowReturned"].as_u64().unwrap_or(0)
+        ),
+        _ => "Done.".to_string(),
+    }
+}
+
 async fn ah_action_inner(
     realm: &str,
     api_url: &str,
@@ -143,59 +216,17 @@ async fn ah_action_inner(
     if !valid_realm(realm) {
         return Err(anyhow!("Unknown realm."));
     }
-    let (path, mut body) = match action {
-        "buy" => {
-            let id = positive_id(params, "id")?;
-            let amount = positive_id(params, "amount")?;
-            if amount > 30_000 {
-                return Err(anyhow!("Amount is too large."));
-            }
-            (
-                format!("/api/ah/listings/{id}/buy"),
-                json!({ "amount": amount, "characterId": positive_id(params, "characterId")? }),
-            )
-        }
-        "cancel_listing" => (
-            format!("/api/ah/listings/{}/cancel", positive_id(params, "id")?),
-            json!({}),
-        ),
-        "cancel_order" => (
-            format!("/api/ah/orders/{}/cancel", positive_id(params, "id")?),
-            json!({}),
-        ),
-        "create_order" => {
-            let amount = positive_id(params, "amount")?;
-            let price = params["price"]
-                .as_u64()
-                .filter(|price| *price > 0 && *price <= 2_000_000_000)
-                .ok_or_else(|| anyhow!("Invalid price."))?;
-            if amount > 30_000 {
-                return Err(anyhow!("Amount is too large."));
-            }
-            (
-                "/api/ah/orders".to_string(),
-                json!({
-                    "itemId": positive_id(params, "itemId")?,
-                    "amount": amount,
-                    "price": price,
-                    "characterId": positive_id(params, "characterId")?,
-                }),
-            )
-        }
-        "collect_claim" => (
-            format!("/api/ah/claims/{}/collect", positive_id(params, "id")?),
-            json!({ "characterId": positive_id(params, "characterId")? }),
-        ),
-        _ => return Err(anyhow!("Unknown Auction House action.")),
-    };
-    body["realm"] = json!(realm);
+    let (path, body) = action_request(realm, action, params)?;
     let base = validate_api_url(api_url)?;
     let session = load_session().ok_or_else(|| anyhow!("Sign in first."))?;
     let response = api_client()?
         .post(format!("{base}{path}"))
         .header("X-Friheim-Panel", "1")
         .header(reqwest::header::CONTENT_TYPE, "application/json")
-        .header(reqwest::header::COOKIE, format!("{COOKIE_NAME}={}", session.token))
+        .header(
+            reqwest::header::COOKIE,
+            format!("{COOKIE_NAME}={}", session.token),
+        )
         .body(body.to_string())
         .send()
         .await
@@ -208,9 +239,13 @@ async fn ah_action_inner(
         .filter(|m| !m.is_empty())
         .map(|m| m.chars().take(300).collect::<String>());
     match status {
-        200..=299 => Ok(message.unwrap_or_else(|| "Done.".to_string())),
-        401 | 403 => Err(anyhow!("Your session expired. Sign in again.")),
-        404 | 410 | 501 => Err(anyhow!(
+        200..=299 => Ok(success_message(action, &parsed)),
+        401 => Err(anyhow!("Your session expired. Sign in again.")),
+        // A realm API refusing panel routes, or an API build
+        // without the Auction House: honest placeholder. A 404
+        // here is a real "listing/order no longer available"
+        // from the live API, so its message is relayed below.
+        410 | 501 => Err(anyhow!(
             "The Auction House API is not available yet. Nothing was changed."
         )),
         _ => Err(anyhow!(message.unwrap_or_else(|| {
@@ -258,31 +293,59 @@ fn rows(raw: &Value, keys: &[&str]) -> Vec<Value> {
     Vec::new()
 }
 
+fn props_cards(item: &Value) -> Vec<u64> {
+    // The live API nests refine/cards under `props`.
+    let props = &item["props"];
+    if let Some(cards) = props["cards"].as_array() {
+        return cards
+            .iter()
+            .filter_map(|card| card.as_u64())
+            .filter(|card| *card > 0)
+            .take(4)
+            .collect();
+    }
+    Vec::new()
+}
+
+fn refine_of(item: &Value) -> u64 {
+    let nested = num_field(&item["props"], &["refine"]);
+    if nested > 0 {
+        nested
+    } else {
+        num_field(item, &["refine"])
+    }
+}
+
 fn sanitize_listing(item: &Value) -> Value {
-    let cards: Vec<u64> = item["cards"]
-        .as_array()
-        .map(|cards| {
-            cards
-                .iter()
-                .filter_map(|card| card.as_u64())
-                .filter(|card| *card > 0)
-                .take(4)
-                .collect()
-        })
-        .unwrap_or_else(|| {
-            ["card1", "card2", "card3", "card4"]
-                .iter()
-                .map(|key| num_field(item, &[key]))
-                .filter(|card| *card > 0)
-                .collect()
-        });
+    let nested_cards = props_cards(item);
+    let cards: Vec<u64> = if !nested_cards.is_empty() {
+        nested_cards
+    } else {
+        item["cards"]
+            .as_array()
+            .map(|cards| {
+                cards
+                    .iter()
+                    .filter_map(|card| card.as_u64())
+                    .filter(|card| *card > 0)
+                    .take(4)
+                    .collect()
+            })
+            .unwrap_or_else(|| {
+                ["card1", "card2", "card3", "card4"]
+                    .iter()
+                    .map(|key| num_field(item, &[key]))
+                    .filter(|card| *card > 0)
+                    .collect()
+            })
+    };
     json!({
         "id": num_field(item, &["id"]),
         "itemId": num_field(item, &["itemId", "item_id"]),
         "itemName": text_field(item, &["itemName", "name", "item_name"], 120),
         "amount": num_field(item, &["amount", "qty", "quantity"]),
         "price": num_field(item, &["price", "priceZeny", "zeny"]),
-        "refine": num_field(item, &["refine"]),
+        "refine": refine_of(item),
         "cards": cards,
         "sellerName": text_field(item, &["sellerName", "seller", "seller_name"], 64),
         "status": text_field(item, &["status"], 32),
@@ -313,7 +376,8 @@ fn sanitize_claim(item: &Value) -> Value {
         "itemId": num_field(item, &["itemId", "item_id"]),
         "itemName": text_field(item, &["itemName", "name", "item_name"], 120),
         "amount": num_field(item, &["amount", "qty", "quantity"]),
-        "refine": num_field(item, &["refine"]),
+        "refine": refine_of(item),
+        "cards": props_cards(item),
         "note": text_field(item, &["note"], 160),
         "createdAt": text_field(item, &["createdAt", "created_at"], 40),
     })
@@ -339,6 +403,7 @@ fn sanitize_character(item: &Value) -> Value {
         "baseLevel": num_field(item, &["baseLevel", "base_level"]),
         "jobLevel": num_field(item, &["jobLevel", "job_level"]),
         "zeny": if item.get("zeny").is_some() { json!(num_field(item, &["zeny"])) } else { Value::Null },
+        "map": text_field(item, &["map", "lastMap", "last_map"], 64),
         "online": bool_field(item, &["online"]),
     })
 }
@@ -399,6 +464,7 @@ mod tests {
     fn only_known_tabs_and_realms_reach_the_api() {
         assert_eq!(tab_path("browse"), Some("/api/ah/listings"));
         assert_eq!(tab_path("claims"), Some("/api/ah/claims"));
+        assert_eq!(tab_path("characters"), Some("/api/ah/characters"));
         assert_eq!(tab_path("../../etc"), None);
         assert!(valid_realm("pure"));
         assert!(!valid_realm("pure/../admin"));
@@ -436,6 +502,69 @@ mod tests {
         let clean = sanitize_tab("characters", "pure", &raw);
         assert_eq!(clean["characters"][0]["id"], 0);
         assert!(clean["characters"][0]["zeny"].is_null());
+
+        // Live API shape: charId + zeny + online.
+        let raw = json!({"characters": [{
+            "charId": 150001, "name": "Ada", "baseLevel": 99,
+            "jobLevel": 50, "map": "prontera", "online": true, "zeny": 12345
+        }]});
+        let clean = sanitize_tab("characters", "swift", &raw);
+        assert_eq!(clean["characters"][0]["id"], 150001);
+        assert_eq!(clean["characters"][0]["zeny"], 12345);
+        assert_eq!(clean["characters"][0]["online"], true);
+    }
+
+    #[test]
+    fn actions_match_the_live_api_contract_exactly() {
+        let (path, body) = action_request(
+            "storm",
+            "buy",
+            &json!({"id": 7, "charId": 150001, "quantity": 3}),
+        )
+        .unwrap();
+        assert_eq!(path, "/api/ah/listings/7/buy?realm=storm");
+        assert_eq!(body, json!({"charId": 150001, "quantity": 3}));
+
+        let (path, body) = action_request("pure", "cancel_listing", &json!({"id": 7})).unwrap();
+        assert_eq!(path, "/api/ah/listings/7/cancel?realm=pure");
+        assert_eq!(body, json!({}));
+
+        let (path, body) = action_request("swift", "cancel_order", &json!({"id": 9})).unwrap();
+        assert_eq!(path, "/api/ah/orders/9/cancel?realm=swift");
+        assert_eq!(body, json!({}));
+
+        // No create-order / collect-claim endpoint exists: both
+        // are in game only and must be refused, never faked.
+        for action in ["create_order", "collect_claim"] {
+            let err = action_request("pure", action, &json!({"id": 1})).unwrap_err();
+            assert!(err.to_string().contains("in game only"), "{action}: {err}");
+        }
+    }
+
+    #[test]
+    fn live_api_shapes_are_sanitized_with_nested_props() {
+        let raw = json!({"realm": "pure", "total": 1, "items": [{
+            "id": 7, "mine": false, "sellerName": "Ada", "itemId": 501,
+            "amount": 10, "price": 250, "status": "active",
+            "props": {"refine": 7, "cards": [4001, 0], "grade": 0},
+            "expiresAt": "2027-01-03T00:00:00Z", "secret": "nope"
+        }]});
+        let clean = sanitize_tab("browse", "pure", &raw);
+        let listing = &clean["listings"][0];
+        assert_eq!(listing["refine"], 7);
+        assert_eq!(listing["cards"], json!([4001]));
+        assert_eq!(listing["itemName"], "");
+        assert!(listing.get("secret").is_none());
+
+        let raw = json!({"items": [{
+            "id": 3, "kind": "item", "zeny": 0, "itemId": 501, "amount": 2,
+            "props": {"refine": 4, "cards": [4002]},
+            "note": "Auction House purchase (website)",
+            "createdAt": "2026-12-27T00:00:00Z"
+        }], "collectInGame": "@ah claims"});
+        let clean = sanitize_tab("claims", "pure", &raw);
+        assert_eq!(clean["claims"][0]["refine"], 4);
+        assert_eq!(clean["claims"][0]["cards"], json!([4002]));
     }
 
     #[test]
