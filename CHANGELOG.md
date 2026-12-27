@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.4.12] - 2026-12-27
+### Fixed
+- Re-release of the Auction House view aligned with the live API
+  contract (realm as a query parameter, offline-character buy,
+  read-only claims; buy-order creation and claim collection stay
+  in game). The corrected payload first shipped under 0.4.11,
+  which installs that had already taken 0.4.11 would never
+  re-download, so the same correction ships again as 0.4.12 for
+  auto-update to deliver it.
+
 ## [0.4.11] - 2026-12-27
 ### Added
 - Auction House view in the launcher (Browse/Search, Buy Orders, Mine,
