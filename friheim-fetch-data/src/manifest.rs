@@ -231,5 +231,14 @@ pub fn verify_patch_manifest(
     let key = VerifyingKey::from_bytes(&key_bytes).context("invalid patch public key")?;
     key.verify(manifest_bytes, &Signature::from_bytes(&sig_bytes))
         .context("patch manifest signature verification FAILED")?;
-    serde_json::from_slice(manifest_bytes).context("invalid patch manifest JSON")
+    let manifest: PatchManifest =
+        serde_json::from_slice(manifest_bytes).context("invalid patch manifest JSON")?;
+    if let (Some(client), Some(game_data)) = (&manifest.client, &manifest.game_data) {
+        anyhow::ensure!(
+            game_data.size > client.size
+                && !game_data.sha256.eq_ignore_ascii_case(&client.sha256),
+            "game_data pin looks swapped with the client pin"
+        );
+    }
+    Ok(manifest)
 }

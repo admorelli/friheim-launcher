@@ -81,7 +81,6 @@ fn write_marker(dest: &Path, manifest: &Manifest, system_dir: &str) -> Result<()
     Ok(())
 }
 
-
 async fn fetch_patch_manifest(args: &Args) -> Result<Option<PatchManifest>> {
     let Some(url) = &args.patch_manifest_url else {
         return Ok(None);
@@ -149,7 +148,14 @@ async fn ensure_client(dest: &Path, patch: &PatchManifest, connections: usize) -
     }
     println!("{}", messages::downloading_client(&client.url));
     std::fs::create_dir_all(dest)?;
-    download::download_resumable(&client.url, &target, client.size, connections).await?;
+    download::download_resumable(
+        &client.url,
+        &target,
+        client.size,
+        &client.sha256,
+        connections,
+    )
+    .await?;
     let actual = sha256_file(&target)?;
     anyhow::ensure!(
         actual == client.sha256,
@@ -209,6 +215,7 @@ async fn run(args: Args) -> Result<i32> {
                     &manifest.url,
                     &archive_path,
                     manifest.size,
+                    &manifest.sha256,
                     args.connections
                 ),
                 ensure_client(&args.dest, patch, args.connections)
@@ -221,6 +228,7 @@ async fn run(args: Args) -> Result<i32> {
                 &manifest.url,
                 &archive_path,
                 manifest.size,
+                &manifest.sha256,
                 args.connections,
             )
             .await?;

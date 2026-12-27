@@ -219,6 +219,15 @@ fn validate_manifest(manifest: &SignedPatchManifest) -> Result<()> {
     if let Some(game_data) = &manifest.game_data {
         validate_file_pin("game_data", game_data)?;
     }
+    if let (Some(client), Some(game_data)) = (&manifest.client, &manifest.game_data) {
+        // The official data archive is far larger than the client binary;
+        // a smaller or identical game_data pin means the two pins were
+        // swapped while publishing (2026-12-27) and must fail closed.
+        anyhow::ensure!(
+            game_data.size > client.size && !game_data.sha256.eq_ignore_ascii_case(&client.sha256),
+            "game_data pin looks swapped with the client pin"
+        );
+    }
     let mut names = HashSet::new();
     for patch in &manifest.patches {
         anyhow::ensure!(

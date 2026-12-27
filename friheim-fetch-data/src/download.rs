@@ -59,7 +59,7 @@ async fn download_chunk(
         progress.fetch_add(expected, Ordering::Relaxed);
         return Ok(());
     }
-    let response = client
+    let mut response = client
         .get(&url)
         .header(
             reqwest::header::RANGE,
@@ -68,6 +68,22 @@ async fn download_chunk(
         .send()
         .await
         .context("chunk download request failed")?;
+    if response.status() == reqwest::StatusCode::RANGE_NOT_SATISFIABLE && have > 0 {
+        // The cached chunk no longer fits the served file (a previous pin
+        // was bigger): it is stale, not resumable. Drop it and start over
+        // instead of failing every retry with HTTP 416.
+        tokio::fs::remove_file(&chunk_path).await.ok();
+        have = 0;
+        response = client
+            .get(&url)
+            .header(
+                reqwest::header::RANGE,
+                format!("bytes={}-{}", start, end - 1),
+            )
+            .send()
+            .await
+            .context("chunk download request failed")?;
+    }
     anyhow::ensure!(
         response.status() == reqwest::StatusCode::PARTIAL_CONTENT,
         "server did not honour Range request (HTTP {})",
@@ -97,23 +113,74 @@ async fn download_chunk(
     Ok(())
 }
 
+pub fn hash_file(path: &Path) -> Result<String> {
+    let mut file = std::fs::File::open(path)?;
+    let mut sha256 = <Sha256 as sha2::Digest>::new();
+    let mut buffer = [0u8; 1024 * 1024];
+    loop {
+        let read = file.read(&mut buffer)?;
+        if read == 0 {
+            break;
+        }
+        sha2::Digest::update(&mut sha256, &buffer[..read]);
+    }
+    Ok(hex(&sha2::Digest::finalize(sha256)))
+}
+
+fn pin_matches(path: &Path, expected_size: u64, expected_sha256: &str) -> bool {
+    std::fs::metadata(path).map(|m| m.len()).unwrap_or(0) == expected_size
+        && hash_file(path)
+            .map(|actual| actual.eq_ignore_ascii_case(expected_sha256))
+            .unwrap_or(false)
+}
+
 /// Download `url` to `archive_path` with `connections` parallel chunk
-/// downloads. No-op when the finished archive already exists.
+/// downloads, verified against the pinned size and SHA-256. A finished
+/// file or cached chunks from a previous pin (same size, wrong hash)
+/// are repaired by one fresh download instead of failing forever.
 pub async fn download_resumable(
+    url: &str,
+    archive_path: &Path,
+    expected_size: u64,
+    expected_sha256: &str,
+    connections: usize,
+) -> Result<()> {
+    if pin_matches(archive_path, expected_size, expected_sha256) {
+        println!(
+            "{}",
+            crate::messages::archive_already_downloaded(archive_path)
+        );
+        return Ok(());
+    }
+    match download_once(url, archive_path, expected_size, connections).await {
+        Ok(()) if pin_matches(archive_path, expected_size, expected_sha256) => Ok(()),
+        Ok(()) => {
+            // Assembled from stale chunks: clear them and fetch fresh once.
+            let chunks_dir = archive_path.with_extension("chunks");
+            tokio::fs::remove_dir_all(&chunks_dir).await.ok();
+            tokio::fs::remove_file(archive_path).await.ok();
+            download_once(url, archive_path, expected_size, connections).await?;
+            anyhow::ensure!(
+                pin_matches(archive_path, expected_size, expected_sha256),
+                "{}",
+                crate::messages::hash_mismatch(
+                    "SHA-256",
+                    &hash_file(archive_path).unwrap_or_default(),
+                    expected_sha256
+                )
+            );
+            Ok(())
+        }
+        Err(error) => Err(error),
+    }
+}
+
+async fn download_once(
     url: &str,
     archive_path: &Path,
     expected_size: u64,
     connections: usize,
 ) -> Result<()> {
-    if let Ok(meta) = tokio::fs::metadata(archive_path).await {
-        if meta.len() == expected_size {
-            println!(
-                "{}",
-                crate::messages::archive_already_downloaded(archive_path)
-            );
-            return Ok(());
-        }
-    }
     if let Some(parent) = archive_path.parent() {
         tokio::fs::create_dir_all(parent).await?;
     }
