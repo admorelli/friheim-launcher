@@ -185,40 +185,151 @@
   #panel-locked{text-align:left}
 
 
-  /* ---- auction house view ---- */
-  .ah-tabs{display:flex;gap:8px;flex-wrap:wrap}
-  .ah-tab{background:#ffffff10;color:var(--fri-muted);border:1px solid var(--fri-line);
-    padding:10px 16px;font-size:13.5px}
-  .ah-tab.active{background:var(--fri-card-strong);color:var(--fri-text);
-    border-color:#e3b34188}
-  .ah-toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
-  .ah-toolbar label{font-size:12.5px;color:var(--fri-muted);display:grid;gap:6px;font-weight:600}
-  .ah-toolbar input,.ah-toolbar select,.ah-row input{font:inherit;color:var(--fri-text);
-    background:#06121f99;border:1px solid var(--fri-line);border-radius:11px;
-    padding:11px 13px;min-width:0}
-  .ah-toolbar .grow{flex:1;min-width:180px}
-  .ah-list{display:flex;flex-direction:column;gap:8px}
-  .ah-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px 16px;
-    align-items:center;border:1px solid var(--fri-line);border-radius:14px;
-    padding:13px 16px;background:#ffffff08}
-  .ah-row b{font-size:15px}
-  .ah-row .meta{color:var(--fri-muted);font-size:12.5px;margin-top:3px;line-height:1.55}
-  .ah-price{color:var(--fri-gold-300);font-weight:800;font-size:15px;white-space:nowrap;text-align:right}
-  .ah-price small{display:block;color:var(--fri-faint);font-weight:600;font-size:11px}
-  .ah-actions{display:flex;gap:8px;align-items:center}
-  .ah-actions input{width:74px;padding:10px}
-  .ah-buy{background:var(--fri-teal-600);color:#ecfdf5;padding:11px 18px;font-size:14px}
-  .ah-buy.confirm{background:linear-gradient(180deg,var(--fri-gold-300),var(--fri-gold-400));
-    color:var(--fri-gold-ink)}
-  .ah-state{color:var(--fri-muted);font-size:13.5px;line-height:1.65}
-  .ah-state b{color:var(--fri-text)}
-  #ah-feedback{display:none}
-  #ah-feedback.show{display:flex}
-  .ah-ingame{display:none}
-  .ah-ingame.show{display:block}
-  .ah-ingame p{margin:0}
-  @media (max-width:640px){.ah-row{grid-template-columns:minmax(0,1fr) auto}
-    .ah-actions{grid-column:1/-1}}
+  /* ---- auction house view: shared Market UI (vendored) ---- */
+  #view-auction{max-width:none}
+  #ah-content{display:none;flex-direction:column;gap:14px}
+  /* market-ui:start (friheim-market-ui/web/friheim-market-ui.css) */
+/* Friheim Market UI — shared full-screen Auction House (Allan,
+   2026-12-27). Canonical copy: friheim-market-ui/web/. The site
+   (friheim-site/src/lib/market-ui/) and the launcher
+   (rpatchur/assets/friheim-index.html, between the market-ui
+   markers) vendor this file byte-for-byte; change it here first,
+   then re-vendor. No Gravity art, no copied layout: WoW-style
+   structure (rail left, work area right), Friheim navy/teal/gold
+   skin. Host tokens win when present (site --friheim-*, launcher
+   --fri-*); fallbacks keep the component self-contained. */
+.fmui{
+  --fmui-bg:var(--friheim-surface,var(--fri-card,#0d1626));
+  --fmui-bg2:var(--friheim-bg,#06121f);
+  --fmui-text:var(--friheim-text,var(--fri-text,#eaf2f8));
+  --fmui-muted:var(--friheim-text-muted,var(--fri-muted,#9fc3d8));
+  --fmui-line:var(--friheim-border-soft,var(--fri-line,#ffffff2a));
+  --fmui-teal:var(--friheim-teal-500,var(--fri-teal-400,#2dd4bf));
+  --fmui-teal-ink:#04211d;
+  --fmui-gold:var(--friheim-gold-400,var(--fri-gold-400,#e3b341));
+  --fmui-gold-ink:#231a04;
+  --fmui-err:var(--friheim-error,#fca5a5);
+  --fmui-ok:var(--friheim-success,#5eead4);
+  color:var(--fmui-text);font-size:14px;line-height:1.5;
+  border:1px solid var(--fmui-line);border-radius:16px;
+  background:linear-gradient(160deg,var(--fmui-bg),var(--fmui-bg2));
+  overflow:hidden;text-align:left}
+.fmui *{box-sizing:border-box}
+.fmui button{font:inherit;font-weight:700;border-radius:10px;
+  border:1px solid var(--fmui-line);background:transparent;
+  color:var(--fmui-text);padding:8px 14px;cursor:pointer;min-height:40px}
+.fmui button:hover{border-color:var(--fmui-teal)}
+.fmui button:disabled{opacity:.4;cursor:not-allowed}
+.fmui button:focus-visible,.fmui input:focus-visible,
+.fmui select:focus-visible{outline:3px solid var(--fmui-teal);
+  outline-offset:2px}
+.fmui input,.fmui select{font:inherit;color:var(--fmui-text);
+  background:var(--fmui-bg2);border:1px solid var(--fmui-line);
+  border-radius:10px;padding:9px 11px;min-width:0;min-height:40px}
+.fmui label{display:grid;gap:5px;font-size:12.5px;font-weight:700;
+  color:var(--fmui-muted)}
+.fmui .fmui-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;
+  padding:14px 18px;border-bottom:1px solid var(--fmui-line)}
+.fmui .fmui-head h3{margin:0;font-size:19px;letter-spacing:.3px}
+.fmui .fmui-head .fmui-realm{color:var(--fmui-gold);font-weight:800}
+.fmui .fmui-head .spacer{flex:1}
+.fmui .fmui-payer{min-width:220px}
+.fmui .fmui-body{display:grid;grid-template-columns:248px minmax(0,1fr);
+  min-height:560px}
+.fmui .fmui-rail{border-right:1px solid var(--fmui-line);
+  padding:14px 12px;display:flex;flex-direction:column;gap:16px;
+  background:color-mix(in srgb,var(--fmui-bg2) 55%,transparent)}
+.fmui .fmui-rail h4{margin:0 4px 7px;font-size:11px;letter-spacing:1.2px;
+  text-transform:uppercase;color:var(--fmui-muted)}
+.fmui .fmui-nav{display:grid;gap:4px}
+.fmui .fmui-nav button,.fmui .fmui-cats button{text-align:left;
+  border-color:transparent;padding:9px 11px;display:flex;gap:8px;
+  align-items:center;width:100%}
+.fmui .fmui-nav button[aria-pressed="true"],
+.fmui .fmui-cats button[aria-pressed="true"]{
+  background:color-mix(in srgb,var(--fmui-teal) 18%,transparent);
+  border-color:color-mix(in srgb,var(--fmui-teal) 55%,transparent)}
+.fmui .fmui-badge{margin-left:auto;background:var(--fmui-gold);
+  color:var(--fmui-gold-ink);border-radius:999px;padding:1px 8px;
+  font-size:11.5px;font-weight:800}
+.fmui .fmui-count{margin-left:auto;color:var(--fmui-muted);
+  font-size:12px;font-weight:600}
+.fmui .fmui-cats{display:grid;gap:2px}
+.fmui .fmui-cats button{padding:6px 11px;min-height:34px;font-weight:600}
+.fmui .fmui-filters{display:grid;gap:10px}
+.fmui .fmui-filters .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fmui .fmui-hint{font-size:11.5px;color:var(--fmui-muted);margin:0}
+.fmui .fmui-main{padding:14px 18px 18px;display:flex;
+  flex-direction:column;gap:12px;min-width:0}
+.fmui .fmui-searchbar{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.fmui .fmui-searchbar .grow{flex:1;min-width:200px}
+.fmui .fmui-chips{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.fmui .fmui-chip{border:1px solid color-mix(in srgb,var(--fmui-gold) 60%,transparent);
+  border-radius:999px;padding:3px 6px 3px 11px;font-size:12px;
+  display:inline-flex;gap:6px;align-items:center}
+.fmui .fmui-chip button{border:0;padding:2px 7px;min-height:0;
+  border-radius:999px;color:var(--fmui-gold)}
+.fmui .fmui-msg{min-height:1.4em;font-weight:700;margin:0}
+.fmui .fmui-msg.err{color:var(--fmui-err)}
+.fmui .fmui-msg.ok{color:var(--fmui-ok)}
+.fmui .fmui-table{display:flex;flex-direction:column;gap:7px}
+.fmui .fmui-thead,.fmui .fmui-row{display:grid;gap:6px 14px;
+  grid-template-columns:minmax(170px,1.6fr) 64px minmax(120px,1fr)
+  minmax(120px,1fr) minmax(110px,.9fr) 92px;align-items:center}
+.fmui .fmui-thead{font-size:11px;letter-spacing:1px;
+  text-transform:uppercase;color:var(--fmui-muted);padding:0 14px}
+.fmui .fmui-row{border:1px solid var(--fmui-line);border-radius:13px;
+  padding:11px 14px;background:color-mix(in srgb,var(--fmui-bg) 72%,transparent)}
+.fmui .fmui-row.selected{border-color:var(--fmui-gold)}
+.fmui .fmui-item{display:flex;gap:11px;align-items:center;min-width:0}
+.fmui .fmui-icon{width:40px;height:40px;flex:none;border-radius:10px;
+  display:grid;place-items:center;font-weight:800;font-size:12px;
+  color:var(--fmui-gold);border:1px solid color-mix(in srgb,var(--fmui-gold) 55%,transparent);
+  background:color-mix(in srgb,var(--fmui-gold) 12%,transparent)}
+.fmui .fmui-item b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fmui .fmui-meta{color:var(--fmui-muted);font-size:12px;line-height:1.45}
+.fmui .fmui-price{color:var(--fmui-gold);font-weight:800;min-width:0;overflow-wrap:anywhere}
+.fmui .fmui-price small{display:block;color:var(--fmui-muted);
+  font-weight:600;font-size:11px}
+.fmui .fmui-num{font-variant-numeric:tabular-nums}
+.fmui .fmui-empty{border:1px dashed var(--fmui-line);border-radius:13px;
+  padding:26px 20px;text-align:center;color:var(--fmui-muted)}
+.fmui .fmui-empty b{color:var(--fmui-text);display:block;font-size:16px;
+  margin-bottom:5px}
+.fmui .fmui-detail{border:1px solid color-mix(in srgb,var(--fmui-gold) 55%,transparent);
+  border-radius:14px;padding:16px 18px;display:grid;gap:10px;
+  background:color-mix(in srgb,var(--fmui-gold) 7%,transparent)}
+.fmui .fmui-detail h4{margin:0;font-size:17px}
+.fmui .fmui-kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+  gap:8px 18px;font-size:13px}
+.fmui .fmui-kv span{color:var(--fmui-muted);display:block;font-size:11.5px}
+.fmui .fmui-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.fmui .fmui-buy{background:var(--fmui-teal);color:var(--fmui-teal-ink);
+  border-color:transparent;padding:10px 22px}
+.fmui .fmui-buy.confirm{background:linear-gradient(180deg,var(--fmui-gold),var(--fmui-gold));
+  color:var(--fmui-gold-ink)}
+.fmui .fmui-pager{display:flex;gap:10px;align-items:center;flex-wrap:wrap;
+  color:var(--fmui-muted);font-size:13px}
+.fmui .fmui-publish{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  gap:16px}
+.fmui .fmui-panel{border:1px solid var(--fmui-line);border-radius:14px;
+  padding:16px 18px;display:grid;gap:11px;align-content:start}
+.fmui .fmui-panel h4{margin:0;font-size:16px}
+.fmui .fmui-panel p{margin:0;color:var(--fmui-muted);font-size:13.5px}
+.fmui .fmui-mono{font-family:ui-monospace,Menlo,Consolas,monospace}
+.fmui.fmui-full{position:fixed;inset:0;z-index:999;border-radius:0;
+  overflow:auto}
+.fmui.fmui-full .fmui-body{min-height:calc(100vh - 74px)}
+@media (max-width:860px){
+  .fmui .fmui-body{grid-template-columns:1fr}
+  .fmui .fmui-rail{border-right:0;border-bottom:1px solid var(--fmui-line)}
+  .fmui .fmui-nav{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+  .fmui .fmui-cats{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+  .fmui .fmui-thead{display:none}
+  .fmui .fmui-row{grid-template-columns:minmax(0,1fr) auto}
+  .fmui .fmui-publish{grid-template-columns:1fr}
+}
+  /* market-ui:end */
 
   /* ---- news / devlog view ---- */
   .news-list{display:flex;flex-direction:column;gap:12px}
@@ -395,11 +506,13 @@
   </section>
 
 
-  <!-- Auction House view: Browse/Search, Buy Orders, Mine, Claims,
-       History for the selected realm, via the global account API.
-       The session stays in Rust; this page never sees a password
-       or token. Creating buy orders, selling and collecting claims
-       are in game only (@ah) — there is no API for them. -->
+  <!-- Auction House view: full-screen shared Market UI (Browse,
+       Sell/Publish preview, Buy Orders, My Listings, Claims,
+       History; categories/filters left, results right) for the
+       selected realm, via the global account API. The session
+       stays in Rust; this page never sees a password or token.
+       Creating buy orders, selling and collecting claims are in
+       game only (@ah) — there is no API for them. -->
   <section class="view" id="view-auction" aria-labelledby="auction-title">
     <h2 id="auction-title" data-i18n="navAuction">Auction House</h2>
     <p class="lede"><span data-i18n="ahLede">Buy and sell with the whole realm — no alt vending. Prices in zeny, barter items, episode coins/tokens, valuables, Blessings or credits earned in game; cosmetics separate, never pay-to-win.</span>
@@ -409,43 +522,8 @@
       <p data-i18n="ahLockedBody">Listings, buy orders, claims and history live behind your Friheim account, per realm. One account for launcher, panel and game.</p>
       <p><button class="ghost" type="button" onclick="showView('account')" data-i18n="goSignIn">Go to sign in</button></p>
     </section>
-    <div id="ah-content" style="display:none;flex-direction:column;gap:14px">
-      <div class="ah-tabs" role="tablist" aria-label="Auction House">
-        <button class="ah-tab active" id="ah-tab-browse" type="button" role="tab" onclick="ahShowTab('browse')" data-i18n="ahBrowse">Browse</button>
-        <button class="ah-tab" id="ah-tab-orders" type="button" role="tab" onclick="ahShowTab('orders')" data-i18n="ahOrders">Buy Orders</button>
-        <button class="ah-tab" id="ah-tab-mine" type="button" role="tab" onclick="ahShowTab('mine')" data-i18n="ahMine">Mine</button>
-        <button class="ah-tab" id="ah-tab-claims" type="button" role="tab" onclick="ahShowTab('claims')" data-i18n="ahClaims">Claims</button>
-        <button class="ah-tab" id="ah-tab-history" type="button" role="tab" onclick="ahShowTab('history')" data-i18n="ahHistory">History</button>
-      </div>
-      <div class="ah-toolbar">
-        <label><span data-i18n="ahCharacter">Character</span>
-          <select id="ah-character" aria-label="Character"></select></label>
-        <label class="grow" id="ah-search-wrap"><span data-i18n="ahSearch">Search items</span>
-          <input id="ah-search" type="search" maxlength="64" data-i18n-ph="ahSearchPh"
-            placeholder="Item ID or name…" onkeydown="if(event.key==='Enter')ahRefresh()"></label>
-        <label id="ah-currency-wrap"><span data-i18n="ahUnit">Price unit</span>
-          <select id="ah-currency" aria-label="Price unit" onchange="ahRefresh()">
-            <option value="">All units</option>
-            <option value="zeny">Zeny</option>
-            <option value="barter">Barter items</option>
-            <option value="episode">Episode coins / tokens</option>
-            <option value="episode-coin">Episode coins</option>
-            <option value="episode-token">Episode tokens</option>
-            <option value="valuable">Valuables</option>
-            <option value="blessings">Blessings</option>
-            <option value="credits">Credits (earned in game)</option>
-            <option value="cosmetics">Cosmetics (separate)</option>
-          </select></label>
-        <button class="ghost" type="button" onclick="ahRefresh()" data-i18n="ahRefresh">Refresh</button>
-      </div>
-      <p class="empty" id="ah-character-note" style="display:none"></p>
-      <div class="feedback" id="ah-feedback" role="status"></div>
-      <section class="panel ah-ingame" id="ah-ingame">
-        <p class="ah-state" id="ah-ingame-text"></p>
-      </section>
-      <div class="ah-list" id="ah-list" role="status">
-        <p class="ah-state" data-i18n="ahLoading">Loading Auction House…</p>
-      </div>
+    <div id="ah-content">
+      <div id="ah-market"></div>
       <p class="empty" data-i18n="ahNote">Selling, placing buy orders and collecting claims happen in game (@ah); the launcher covers browsing and filtering every price unit, buying zeny listings with an offline character, cancelling, claims and history. Barter, episode, Blessings and credit prices are paid in game. Bought items land in Claims.</p>
     </div>
   </section>
@@ -1198,234 +1276,941 @@
   }
 
 
-  /* ---- auction house via bridge (session stays in Rust) ---- */
-  var ahTab='browse', ahBusy=false, ahActionBusy=false;
-  var ahCharacters=[], ahLoadedRealm=null, ahConfirmKey=null, ahConfirmTimer=null;
-  var ahLastData=null, ahQty={};
-  function ahEnter(force){
-    if(ahBusy)return;
-    if(!force&&ahLoadedRealm===currentRealm)return;
-    ahLoadedRealm=currentRealm;
-    ahFetch('characters','');
-    ahFetch(ahTab,el('ah-search').value);
-  }
-  function ahShowTab(tab){
-    ahTab=tab;
-    ['browse','orders','mine','claims','history'].forEach(function(t){
-      el('ah-tab-'+t).classList.toggle('active',t===tab);
-      el('ah-tab-'+t).setAttribute('aria-selected',t===tab?'true':'false');
+  /* ---- auction house via bridge (session stays in Rust) ----
+     Shared Market UI component, vendored byte-for-byte from
+     friheim-market-ui/web; this page supplies transport only.
+     Rust whitelists tabs/filters and sanitizes every row. */
+  /* market-ui:start (friheim-market-ui/web/friheim-market-ui.js) */
+/* Friheim Market UI — shared full-screen Auction House (Allan,
+   2026-12-27). Canonical copy: friheim-market-ui/web/. The site
+   (friheim-site/src/lib/market-ui/) and the launcher
+   (rpatchur/assets/friheim-index.html, between the market-ui
+   markers) vendor this file byte-for-byte; change it here first,
+   then re-vendor. Plain JavaScript, no build step, no framework.
+   The host supplies transport only:
+
+     FriheimMarketUI.mount(el, {
+       realmLabel: () => "Midgard Pure",
+       load: (tab, params) => Promise<body>,   // API-shaped body
+       act: (action, params) => Promise<{message}>,
+     })
+
+   tabs: browse | orders | mine | claims | history | categories |
+   characters | preview | detail | order_detail
+   actions: buy | cancel_listing | cancel_order
+
+   Rules rendered here, enforced by the server/API: prices are
+   per unit in ONE currency and never convert; price ranges and
+   price sorts only compare inside one currency; website/launcher
+   buying is zeny-only with an offline paying character, every
+   other unit is paid in game; publishing, buy-order creation,
+   selling into an order and collecting claims stay in game.
+   Empty search is a normal state: it browses everything. */
+(function (global) {
+  "use strict";
+  var CATEGORIES = [
+    ["all", "All Items"], ["weapon", "Weapons"], ["armor", "Armor"],
+    ["costume", "Costumes"], ["shadow", "Shadow gear"],
+    ["card", "Cards"], ["consumable", "Consumables"],
+    ["ammo", "Ammunition"], ["pet", "Pets"], ["etc", "Etc."],
+    ["other", "Other"],
+  ];
+  var SECTIONS = [
+    ["browse", "Browse"], ["sell", "Sell / Publish"],
+    ["orders", "Buy Orders"], ["mine", "My Listings"],
+    ["claims", "Claims"], ["history", "History"],
+  ];
+  var FAMILIES = ["", "barter", "episode", "episode-coin",
+    "episode-token", "valuable", "blessings", "credits", "cosmetics"];
+  var SORTS = [
+    ["price_asc", "Price: low to high (per currency)"],
+    ["price_desc", "Price: high to low (per currency)"],
+    ["ending", "Ending soonest"], ["newest", "Newest first"],
+    ["amount_desc", "Largest quantity"],
+  ];
+
+  function esc(v) {
+    return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;",
+        "'": "&#39;" }[c];
     });
-    el('ah-search-wrap').style.display=(tab==='browse'||tab==='orders')?'':'none';
-    el('ah-currency-wrap').style.display=(tab==='claims')?'none':'';
-    el('ah-ingame').classList.toggle('show',tab==='orders'||tab==='claims');
-    el('ah-ingame-text').textContent=tab==='claims'?S.ahClaimsInGame:S.ahOrdersInGame;
-    ahFeedback(null);
-    if(signedInUser)ahFetch(tab,el('ah-search').value);
   }
-  function ahRefresh(){
-    if(!signedInUser||ahBusy)return;
-    ahFetch('characters','');
-    ahFetch(ahTab,el('ah-search').value);
+  function fmt(n) { return Number(n || 0).toLocaleString("en-US"); }
+  function currencyOf(row) {
+    var c = row && row.currency;
+    if (c && c.id) return c;
+    return { id: "zeny", kind: "zeny", label: "Zeny", itemId: null,
+      webBuy: true, inGameOnly: false };
   }
-  function ahFetch(tab,q){
-    ahBusy=true;
-    if(tab===ahTab)el('ah-list').innerHTML='<p class="ah-state">'+esc(S.ahLoading)+'</p>';
-    external.invoke(JSON.stringify({function:'ah_data',parameters:{tab:tab,q:q||'',currency:el('ah-currency').value||''}}));
+  function unitLabel(c) {
+    if (c.id === "zeny") return "zeny";
+    if (c.kind === "barter") return "× Item #" + (c.itemId || "?") + " (barter)";
+    return c.label || c.id;
   }
-  function ahFeedback(kind,msg){
-    var f=el('ah-feedback');
-    if(!msg){f.className='feedback';f.innerHTML='';return}
-    f.className='feedback show '+kind;
-    f.innerHTML=(kind==='ok'?ICON_OK:kind==='err'?ICON_ERR:'')+'<span>'+esc(msg)+'</span>';
+  function priceText(price, row) {
+    var c = currencyOf(row);
+    return c.id === "zeny" ? fmt(price) + "z"
+      : fmt(price) + " " + unitLabel(c);
   }
-  function ahCharacterId(){
-    var v=parseInt(el('ah-character').value,10);
-    return v>0?v:0;
+  // Table price cell: amount big, unit + each/total underneath,
+  // so long unit labels wrap instead of overlapping the next cell.
+  function priceCell(price, row, suffix) {
+    var c = currencyOf(row);
+    var main = c.id === "zeny" ? fmt(price) + "z" : fmt(price);
+    var sub = (c.id === "zeny" ? "" : unitLabel(c) + " · ") + suffix;
+    return '<span class="fmui-price fmui-num">' + esc(main) +
+      "<small>" + esc(sub) + "</small></span>";
   }
-  function ahCharacterUsable(){
-    var id=ahCharacterId();
-    return id>0&&ahCharacters.some(function(c){return c.id===id&&!c.online});
+  function webBuy(row) {
+    var c = currencyOf(row);
+    return c.id === "zeny" && c.webBuy !== false;
   }
-  function ahRenderCharacters(list){
-    ahCharacters=list||[];
-    var sel=el('ah-character');var keep=sel.value;sel.innerHTML='';
-    ahCharacters.forEach(function(c){
-      var o=document.createElement('option');
-      o.value=c.id>0?String(c.id):'';
-      o.textContent=(c.zeny==null?c.name:S.ahCharacterZeny(c.name,Number(c.zeny).toLocaleString('en-US')))
-        +(c.online?' \u00b7 '+S.ahOnline:'');
-      // The payer must be offline: the API debits its zeny and
-      // refuses online characters, so they cannot be picked.
-      o.disabled=!(c.id>0)||!!c.online;
-      sel.appendChild(o);
-    });
-    if(keep)sel.value=keep;
-    if(!ahCharacterUsable()){
-      var first=ahCharacters.filter(function(c){return c.id>0&&!c.online})[0];
-      if(first)sel.value=String(first.id);
+  function refineOf(row) {
+    if (row.refine != null) return Number(row.refine) || 0;
+    return (row.props && Number(row.props.refine)) || 0;
+  }
+  function itemTitle(row) {
+    var r = refineOf(row);
+    var name = row.itemName || ("Item #" + row.itemId);
+    return (r > 0 ? "+" + r + " " : "") + name;
+  }
+  function propsText(row) {
+    var bits = [];
+    var p = row.props || {};
+    var cards = p.cards || row.cards || [];
+    if (cards.length) bits.push("cards " + cards.map(function (c) {
+      return "#" + c; }).join(", "));
+    if (p.options && p.options.length) bits.push("options " +
+      p.options.map(function (o) { return "#" + o.id + " +" + o.value; })
+        .join(", "));
+    if (p.grade > 0) bits.push("grade " + p.grade);
+    if (p.identified === false) bits.push("unidentified");
+    if (p.broken) bits.push("broken");
+    if (row.slots > 0) bits.push(row.slots + " slot" + (row.slots > 1 ? "s" : ""));
+    if (row.equipLevelMin > 0) bits.push("Lv " + row.equipLevelMin + "+");
+    if (row.category && row.category !== "other") bits.push(row.category);
+    if (row.segment === "cosmetic") bits.push("Cosmetics");
+    return bits.join(" · ");
+  }
+  function dateText(iso) {
+    if (!iso) return "";
+    var d = new Date(iso);
+    return isNaN(d) ? String(iso).slice(0, 10)
+      : d.toLocaleString("en-GB", { day: "2-digit", month: "short",
+          hour: "2-digit", minute: "2-digit" });
+  }
+
+  function mount(el, host) {
+    var state = {
+      tab: "browse", page: 1, pageSize: 25, total: 0, pages: 0,
+      q: "", currency: "", category: "all", sort: "price_asc",
+      minPrice: "", maxPrice: "", refineMin: "", refineMax: "",
+      cards: "any", cardId: "", slotsMin: "", levelMin: "",
+      levelMax: "", characters: [], payer: "", claimsTotal: null,
+      categoryCounts: {}, currencies: [], selected: null,
+      detail: null, confirmKey: null, busy: false, body: null,
+      publish: { currency: "zeny", price: "", quantity: "1",
+        result: null, error: "" },
+    };
+    el.classList.add("fmui");
+    el.innerHTML =
+      '<div class="fmui-head"><h3>Auction House</h3>' +
+      '<span class="fmui-realm" data-f="realm"></span>' +
+      '<span class="spacer"></span>' +
+      '<label class="fmui-payer">Paying character (zeny, must be offline)' +
+      '<select data-f="payer" aria-label="Paying character"></select></label>' +
+      '<button type="button" data-f="refresh">Refresh</button>' +
+      '<button type="button" data-f="full" aria-pressed="false">Full screen</button>' +
+      "</div>" +
+      '<div class="fmui-body"><aside class="fmui-rail">' +
+      '<nav aria-label="Auction House sections"><h4>Market</h4>' +
+      '<div class="fmui-nav" data-f="nav"></div></nav>' +
+      '<div data-f="cats-wrap"><h4>Categories</h4>' +
+      '<div class="fmui-cats" data-f="cats"></div></div>' +
+      '<div data-f="filters-wrap"><h4>Filters</h4>' +
+      '<div class="fmui-filters">' +
+      '<label>Price unit<select data-f="currency">' +
+      '<option value="">All units</option><option value="zeny">Zeny</option>' +
+      '<option value="barter">Barter items</option>' +
+      '<option value="episode">Episode coins / tokens</option>' +
+      '<option value="episode-coin">Episode coins</option>' +
+      '<option value="episode-token">Episode tokens</option>' +
+      '<option value="valuable">Valuables</option>' +
+      '<option value="blessings">Blessings</option>' +
+      '<option value="credits">Credits (earned in game)</option>' +
+      '<option value="cosmetics">Cosmetics (separate)</option>' +
+      "</select></label>" +
+      '<div class="row2"><label>Min price<input data-f="minPrice" ' +
+      'type="number" min="0" inputmode="numeric"></label>' +
+      '<label>Max price<input data-f="maxPrice" type="number" min="0" ' +
+      'inputmode="numeric"></label></div>' +
+      '<p class="fmui-hint" data-f="price-hint">A price range needs one ' +
+      "exact unit: amounts of different currencies are never compared.</p>" +
+      '<div class="row2" data-f="refine-wrap">' +
+      '<label>Refine min<input data-f="refineMin" type="number" min="0" max="20"></label>' +
+      '<label>Refine max<input data-f="refineMax" type="number" min="0" max="20"></label></div>' +
+      '<div data-f="cards-wrap"><label>Cards<select data-f="cards">' +
+      '<option value="any">Any cards</option><option value="none">No cards</option>' +
+      '<option value="some">Has a card</option></select></label>' +
+      '<label>Card item ID<input data-f="cardId" type="number" min="1"></label></div>' +
+      '<div class="row2"><label>Slots at least<input data-f="slotsMin" ' +
+      'type="number" min="0" max="4"></label>' +
+      '<label>Required Lv at most<input data-f="levelMax" type="number" ' +
+      'min="0" max="300"></label></div>' +
+      '<button type="button" data-f="apply">Apply filters</button>' +
+      '<button type="button" data-f="clear">Clear all</button>' +
+      "</div></div></aside>" +
+      '<section class="fmui-main">' +
+      '<form class="fmui-searchbar" data-f="search-form">' +
+      '<label class="grow">Search<input data-f="q" type="search" ' +
+      'maxlength="64" placeholder="Item ID or seller / buyer name — empty browses everything"></label>' +
+      '<label>Sort<select data-f="sort">' +
+      SORTS.map(function (s) {
+        return '<option value="' + s[0] + '">' + esc(s[1]) + "</option>";
+      }).join("") + "</select></label>" +
+      '<button type="submit" data-f="search-btn">Search</button></form>' +
+      '<div class="fmui-chips" data-f="chips"></div>' +
+      '<p class="fmui-msg" data-f="msg" role="status" aria-live="polite"></p>' +
+      '<div data-f="content"></div>' +
+      '<div data-f="detail"></div>' +
+      '<div class="fmui-pager" data-f="pager"></div>' +
+      "</section></div>";
+
+    function q(sel) { return el.querySelector('[data-f="' + sel + '"]'); }
+    function message(text, isError) {
+      var m = q("msg");
+      m.textContent = text || "";
+      m.className = "fmui-msg" + (text ? (isError ? " err" : " ok") : "");
     }
-    var usable=ahCharacterUsable();
-    el('ah-character-note').style.display=usable?'none':'block';
-    el('ah-character-note').textContent=S.ahNoCharacter;
-    if(ahLastData)friheimAh(ahLastData);
-  }
-  function ahFmt(n){return Number(n||0).toLocaleString('en-US')}
-  function ahItemTitle(r){
-    var name=r.itemName||('#'+r.itemId);
-    return (r.refine>0?'+'+r.refine+' ':'')+name;
-  }
-  function ahMeta(parts){return parts.filter(Boolean).join(' · ')}
-  function ahRow(title,meta,priceHtml,actionsHtml){
-    return '<div class="ah-row"><div><b>'+esc(title)+'</b>'
-      +(meta?'<div class="meta">'+esc(meta)+'</div>':'')
-      +'</div><div class="ah-price">'+priceHtml+'</div>'
-      +'<div class="ah-actions">'+actionsHtml+'</div></div>';
-  }
-  function ahCurrency(r){
-    var c=r&&r.currency;
-    if(c&&c.id)return c;
-    return {id:'zeny',kind:'zeny',label:'Zeny',itemId:null,webBuy:true,inGameOnly:false};
-  }
-  function ahUnitLabel(c){
-    if(c.id==='zeny')return S.ahZeny;
-    if(c.kind==='barter')return '\u00d7 Item #'+(c.itemId||'?')+' (barter)';
-    return c.label||c.id;
-  }
-  function ahWebBuy(r){var c=ahCurrency(r);return c.id==='zeny'&&c.webBuy!==false}
-  function ahSegmentTag(r){return r&&r.segment==='cosmetic'?S.ahCosmetics:''}
-  function ahPrice(price,amount,row){
-    var c=ahCurrency(row);
-    return ahFmt(price)+' '+esc(ahUnitLabel(c))+'<small>'+esc(S.ahEach)
-      +(amount>1?' · ×'+ahFmt(amount):'')+'</small>';
-  }
-  function ahExtendCurrencyFilter(rows){
-    var sel=el('ah-currency');if(!sel)return;
-    var seen={};Array.prototype.forEach.call(sel.options,function(o){seen[o.value]=1});
-    (rows||[]).forEach(function(r){
-      var c=ahCurrency(r);
-      if(c.id==='zeny'||seen[c.id])return;seen[c.id]=1;
-      var o=document.createElement('option');o.value=c.id;
-      o.textContent=ahUnitLabel(c);sel.appendChild(o);
+    function exactCurrency() {
+      return FAMILIES.indexOf(state.currency) < 0;
+    }
+    function syncHead() {
+      q("realm").textContent = host.realmLabel ? host.realmLabel() : "";
+      var sel = q("payer");
+      var keep = state.payer || sel.value;
+      sel.innerHTML = state.characters.length
+        ? state.characters.map(function (c) {
+            var id = c.charId != null ? c.charId : c.id;
+            return '<option value="' + esc(id) + '"' +
+              (c.online ? " disabled" : "") + ">" + esc(c.name) +
+              (c.zeny != null ? " — " + fmt(c.zeny) + "z" : "") +
+              (c.online ? " (online)" : "") + "</option>";
+          }).join("")
+        : '<option value="">No characters on this server yet</option>';
+      var usable = state.characters.filter(function (c) { return !c.online; });
+      if (keep && usable.some(function (c) {
+        return String(c.charId != null ? c.charId : c.id) === String(keep);
+      })) sel.value = keep;
+      else if (usable.length)
+        sel.value = String(usable[0].charId != null ? usable[0].charId
+          : usable[0].id);
+      state.payer = sel.value;
+    }
+    function syncRail() {
+      q("nav").innerHTML = SECTIONS.map(function (s) {
+        var badge = s[0] === "claims" && state.claimsTotal > 0
+          ? '<span class="fmui-badge">' + fmt(state.claimsTotal) + "</span>"
+          : "";
+        return '<button type="button" data-tab="' + s[0] +
+          '" aria-pressed="' + (state.tab === s[0]) + '">' +
+          esc(s[1]) + badge + "</button>";
+      }).join("");
+      q("cats").innerHTML = CATEGORIES.map(function (c) {
+        var n = state.categoryCounts[c[0]];
+        return '<button type="button" data-cat="' + c[0] +
+          '" aria-pressed="' + (state.category === c[0]) + '">' +
+          esc(c[1]) + (n != null
+            ? '<span class="fmui-count">' + fmt(n) + "</span>" : "") +
+          "</button>";
+      }).join("");
+      var market = state.tab === "browse" || state.tab === "orders";
+      q("search-form").style.display = market ? "" : "none";
+      q("cats-wrap").style.display = market ? "" : "none";
+      q("filters-wrap").style.display =
+        state.tab === "sell" || state.tab === "claims" ? "none" : "";
+      q("refine-wrap").style.display = state.tab === "orders" ? "none" : "";
+      q("cards-wrap").style.display = state.tab === "orders" ? "none" : "";
+      var exact = exactCurrency();
+      q("minPrice").disabled = !exact;
+      q("maxPrice").disabled = !exact;
+      q("price-hint").textContent = exact
+        ? "Price range in " + state.currency + " only."
+        : "A price range needs one exact unit: amounts of different " +
+          "currencies are never compared.";
+    }
+    function chips() {
+      var list = [];
+      function add(key, label) { list.push([key, label]); }
+      if (state.q) add("q", "“" + state.q + "”");
+      if (state.category !== "all") add("category", state.category);
+      if (state.currency) add("currency", state.currency);
+      if (state.minPrice !== "") add("minPrice", "≥ " + state.minPrice);
+      if (state.maxPrice !== "") add("maxPrice", "≤ " + state.maxPrice);
+      if (state.refineMin !== "") add("refineMin", "refine ≥ " + state.refineMin);
+      if (state.refineMax !== "") add("refineMax", "refine ≤ " + state.refineMax);
+      if (state.cards !== "any") add("cards", "cards: " + state.cards);
+      if (state.cardId !== "") add("cardId", "card #" + state.cardId);
+      if (state.slotsMin !== "" && Number(state.slotsMin) > 0)
+        add("slotsMin", "slots ≥ " + state.slotsMin);
+      if (state.levelMax !== "") add("levelMax", "Lv ≤ " + state.levelMax);
+      q("chips").innerHTML = list.map(function (c) {
+        return '<span class="fmui-chip">' + esc(c[1]) +
+          '<button type="button" data-chip="' + c[0] +
+          '" aria-label="Remove filter ' + esc(c[1]) + '">×</button></span>';
+      }).join("");
+    }
+    function extendCurrencies(body) {
+      if (!body) return;
+      var sel = q("currency");
+      var seen = {};
+      Array.prototype.forEach.call(sel.options, function (o) {
+        seen[o.value] = 1;
+      });
+      function add(id, label) {
+        if (!id || seen[id]) return;
+        seen[id] = 1;
+        var o = document.createElement("option");
+        o.value = id; o.textContent = label || id;
+        sel.appendChild(o);
+      }
+      (body.currencies || []).forEach(function (c) {
+        if (c && c.id && c.id !== "barter") add(c.id, c.label);
+      });
+      [].concat(body.items || [], body.listings || [], body.orders || [])
+        .forEach(function (r) {
+          var c = currencyOf(r);
+          if (c.id !== "zeny") add(c.id, unitLabel(c));
+        });
+      sel.value = state.currency;
+    }
+    function params() {
+      var p = { page: state.page, limit: state.pageSize };
+      if (state.q) p.q = state.q;
+      if (state.currency) p.currency = state.currency;
+      if (state.tab === "browse" || state.tab === "orders") {
+        if (state.category !== "all") p.category = state.category;
+        p.sort = state.sort;
+        if (exactCurrency()) {
+          if (state.minPrice !== "") p.minPrice = state.minPrice;
+          if (state.maxPrice !== "") p.maxPrice = state.maxPrice;
+        }
+        if (state.slotsMin !== "" && Number(state.slotsMin) > 0)
+          p.slotsMin = state.slotsMin;
+        if (state.levelMax !== "") p.levelMax = state.levelMax;
+        if (state.tab === "browse") {
+          if (state.refineMin !== "") p.refineMin = state.refineMin;
+          if (state.refineMax !== "") p.refineMax = state.refineMax;
+          if (state.cards !== "any") p.cards = state.cards;
+          if (state.cardId !== "") p.cardId = state.cardId;
+        }
+      }
+      return p;
+    }
+    function rowHtml(row, kind) {
+      var who = kind === "order"
+        ? (row.mine ? "Your buy order" : "Buyer " + (row.buyerName || ""))
+        : (row.mine ? "Your listing" : "Seller " + (row.sellerName || ""));
+      var props = propsText(row);
+      var total = Number(row.price || 0) * Number(row.amount || 0);
+      var selected = state.selected &&
+        state.selected.kind === kind &&
+        String(state.selected.id) === String(row.id);
+      return '<div class="fmui-row' + (selected ? " selected" : "") + '">' +
+        '<div class="fmui-item"><span class="fmui-icon" aria-hidden="true">#' +
+        esc(row.itemId) + "</span><span><b>" + esc(itemTitle(row)) +
+        '</b><div class="fmui-meta">' + esc(who) +
+        (row.expiresAt ? " · expires " + esc(dateText(row.expiresAt)) : "") +
+        (props ? " · " + esc(props) : "") + "</div></span></div>" +
+        '<span class="fmui-num">× ' + fmt(row.amount) + "</span>" +
+        priceCell(row.price, row, "each") +
+        priceCell(total, row, "total") +
+        '<span>' + esc(unitLabel(currencyOf(row))) + "</span>" +
+        '<button type="button" data-detail="' + kind + ":" + row.id +
+        '">Details</button></div>';
+    }
+    function tableHead() {
+      return '<div class="fmui-thead"><span>Item</span><span>Qty</span>' +
+        "<span>Unit price</span><span>Total</span><span>Currency</span>" +
+        "<span></span></div>";
+    }
+    function empty(title, text) {
+      return '<div class="fmui-empty"><b>' + esc(title) + "</b>" +
+        esc(text) + "</div>";
+    }
+    function renderBody(body) {
+      state.body = body;
+      extendCurrencies(body);
+      if (body && body.categories) {
+        body.categories.forEach(function (c) {
+          if (c && c.id && c.count != null)
+            state.categoryCounts[c.id] = c.count;
+        });
+      }
+      state.total = Number((body && body.total) || 0);
+      state.pages = Number((body && body.pages) || 0);
+      var html = "";
+      if (body && body.provisioned === false &&
+          ["mine", "claims", "history"].indexOf(state.tab) >= 0) {
+        html = empty("Not on this server yet",
+          "Enter this server in game once, then your listings, claims " +
+          "and history appear here.");
+      } else if (state.tab === "browse") {
+        var items = (body && (body.items || body.listings)) || [];
+        html = items.length
+          ? '<div class="fmui-table">' + tableHead() +
+            items.map(function (r) { return rowHtml(r, "listing"); }).join("") +
+            "</div>"
+          : empty("No listings match",
+              state.q || state.category !== "all" || state.currency
+                ? "Try clearing a filter — an empty search browses everything."
+                : "Listings appear here as soon as players list items " +
+                  "in game (@ah list).");
+      } else if (state.tab === "orders") {
+        var orders = (body && (body.items || body.orders)) || [];
+        html = orders.length
+          ? '<div class="fmui-table">' + tableHead() +
+            orders.map(function (r) { return rowHtml(r, "order"); }).join("") +
+            "</div>"
+          : empty("No buy orders match",
+              "Create one in game with @ah orders; its price unit is " +
+              "escrowed up front.");
+      } else if (state.tab === "mine") {
+        var mine = [].concat(
+          ((body && body.listings) || []).map(function (r) {
+            return rowHtml(r, "listing"); }),
+          ((body && body.orders) || []).map(function (r) {
+            return rowHtml(r, "order"); }));
+        html = mine.length
+          ? '<div class="fmui-table">' + tableHead() + mine.join("") + "</div>"
+          : empty("Nothing listed yet",
+              "List items or create buy orders in game with @ah " +
+              "(up to 20 each).");
+      } else if (state.tab === "claims") {
+        var claims = (body && (body.items || body.claims)) || [];
+        state.claimsTotal = state.total;
+        html = claims.length
+          ? '<div class="fmui-table">' + claims.map(function (c) {
+              var isItem = c.kind === "item";
+              var qty = c.currencyAmount != null && c.currencyAmount > 0
+                ? c.currencyAmount : (c.zeny != null ? c.zeny : c.amount);
+              return '<div class="fmui-row"><div class="fmui-item">' +
+                '<span class="fmui-icon" aria-hidden="true">' +
+                (isItem ? "#" + esc(c.itemId) : "◆") + "</span><span><b>" +
+                esc(isItem ? itemTitle(c) + " × " + fmt(c.amount)
+                  : priceText(qty, c)) + '</b><div class="fmui-meta">' +
+                esc(c.note || "") + " · " + esc(dateText(c.createdAt)) +
+                (propsText(c) ? " · " + esc(propsText(c)) : "") +
+                "</div></span></div><span></span><span></span><span></span>" +
+                "<span>Collect in game: <span class=\"fmui-mono\">@ah claims</span></span>" +
+                "<span></span></div>";
+            }).join("") + "</div>"
+          : empty("Nothing to claim",
+              "Sale proceeds, expired listings/orders and filled buy " +
+              "orders wait here.");
+      } else if (state.tab === "history") {
+        var hist = (body && (body.items || body.history)) || [];
+        html = hist.length
+          ? '<div class="fmui-table">' + hist.map(function (h) {
+              return '<div class="fmui-row"><div class="fmui-item">' +
+                '<span class="fmui-icon" aria-hidden="true">#' +
+                esc(h.itemId) + "</span><span><b>" +
+                esc((h.kind === "buy" ? "Bought " : "Sold ") +
+                  itemTitle(h)) + " × " + fmt(h.amount) +
+                '</b><div class="fmui-meta">' +
+                esc((h.kind === "buy" ? "from " : "to ") +
+                  (h.counterpart || "")) + " · " +
+                esc(dateText(h.createdAt)) + "</div></span></div>" +
+                '<span class="fmui-num">× ' + fmt(h.amount) + "</span>" +
+                priceCell(h.price, h, "each") +
+                priceCell(Number(h.price || 0) * Number(h.amount || 0), h,
+                  "total") + "<span>" +
+                esc(unitLabel(currencyOf(h))) + "</span><span></span></div>";
+            }).join("") + "</div>"
+          : empty("No trades yet", "Your buys and sales on this server " +
+              "will appear here, each in its own currency.");
+      }
+      q("content").innerHTML = html;
+      renderPager();
+      syncRail();
+      chips();
+    }
+    function renderPager() {
+      var show = ["browse", "orders", "claims", "history"]
+        .indexOf(state.tab) >= 0 && state.pages > 1;
+      q("pager").innerHTML = show
+        ? '<button type="button" data-page="prev"' +
+          (state.page <= 1 ? " disabled" : "") + ">← Previous</button>" +
+          "<span>Page " + state.page + " of " + state.pages + " · " +
+          fmt(state.total) + " result(s)</span>" +
+          '<button type="button" data-page="next"' +
+          (state.page >= state.pages ? " disabled" : "") + ">Next →</button>"
+        : (state.tab === "browse" || state.tab === "orders"
+            ? "<span>" + fmt(state.total) + " active " +
+              (state.tab === "browse" ? "listing(s)" : "buy order(s)") +
+              ". Prices sort inside each currency only.</span>" : "");
+    }
+    function renderSell() {
+      var p = state.publish;
+      var units = [['zeny', "Zeny"]].concat(state.currencies
+        .filter(function (c) { return c.id !== "zeny" && c.id !== "barter"; })
+        .map(function (c) { return [c.id, c.label || c.id]; }));
+      var result = p.error
+        ? '<p class="fmui-msg err">' + esc(p.error) + "</p>"
+        : p.result
+          ? '<div class="fmui-kv">' +
+            "<div><span>Total</span>" + esc(priceText(p.result.total,
+              { currency: p.result.currency })) + "</div>" +
+            "<div><span>Sale tax (" + esc(p.result.taxPercent) + "%)</span>" +
+            esc(priceText(p.result.tax, { currency: p.result.currency })) +
+            "</div><div><span>You receive</span>" +
+            esc(priceText(p.result.proceeds,
+              { currency: p.result.currency })) + "</div>" +
+            "<div><span>Duration</span>" + esc(p.result.durationDays) +
+            " days, expires " + esc(dateText(p.result.expiresAt)) +
+            "</div></div>"
+          : '<p>Preview the authoritative fee before you publish. ' +
+            "The server recomputes it at trade time.</p>";
+      q("content").innerHTML =
+        '<div class="fmui-publish"><div class="fmui-panel">' +
+        "<h4>Publish a listing</h4>" +
+        "<p>Publishing takes the item out of a live inventory, so it " +
+        "happens in game — the same storefront you see here. Open " +
+        '<span class="fmui-mono">/ah</span> or <span class="fmui-mono">' +
+        "@ah list</span>, pick the item, quantity, price unit and unit " +
+        "price. Buy orders, selling into an order and collecting " +
+        "claims are in game too; nothing is faked here.</p>" +
+        "<p>One storefront per account, up to 20 listings and 20 buy " +
+        "orders, 7 days each. Bound/NoTrade items stay bound except " +
+        "Auction House currencies moving through escrow.</p></div>" +
+        '<div class="fmui-panel"><h4>Fee preview</h4>' +
+        '<label>Price unit<select data-f="pub-currency">' +
+        units.map(function (u) {
+          return '<option value="' + esc(u[0]) + '"' +
+            (p.currency === u[0] ? " selected" : "") + ">" +
+            esc(u[1]) + "</option>";
+        }).join("") + "</select></label>" +
+        '<div class="row2" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' +
+        '<label>Unit price<input data-f="pub-price" type="number" min="1" value="' +
+        esc(p.price) + '"></label>' +
+        '<label>Quantity<input data-f="pub-qty" type="number" min="1" value="' +
+        esc(p.quantity) + '"></label></div>' +
+        '<button type="button" data-f="pub-preview">Preview fee</button>' +
+        result + "</div></div>";
+      q("pager").innerHTML = "";
+      syncRail();
+      chips();
+    }
+    function renderDetail() {
+      var d = state.detail;
+      if (!d) { q("detail").innerHTML = ""; return; }
+      var row = d.row, kind = d.kind;
+      var c = currencyOf(row);
+      var qtyId = "detail-qty";
+      var actions = "";
+      if (row.mine && kind === "listing") {
+        actions = '<button type="button" data-act="cancel_listing" ' +
+          'data-id="' + row.id + '">' +
+          (state.confirmKey === "cancel_listing-" + row.id
+            ? "Confirm cancel — items return to Claims"
+            : "Cancel listing") + "</button>";
+      } else if (row.mine && kind === "order") {
+        actions = webBuy(row)
+          ? '<button type="button" data-act="cancel_order" data-id="' +
+            row.id + '">' +
+            (state.confirmKey === "cancel_order-" + row.id
+              ? "Confirm cancel — escrow returns to Claims"
+              : "Cancel buy order") + "</button>"
+          : "<span>Cancel in game: <span class=\"fmui-mono\">@ah orders</span> " +
+            "(escrow is " + esc(unitLabel(c)) + ")</span>";
+      } else if (kind === "listing" && webBuy(row)) {
+        var payer = state.characters.filter(function (ch) {
+          return String(ch.charId != null ? ch.charId : ch.id) ===
+            String(state.payer) && !ch.online;
+        })[0];
+        actions = '<label>Quantity<input id="' + qtyId +
+          '" type="number" min="1" max="' + row.amount + '" value="1"></label>' +
+          '<button type="button" class="fmui-buy' +
+          (state.confirmKey === "buy-" + row.id ? " confirm" : "") +
+          '" data-act="buy" data-id="' + row.id + '"' +
+          (payer ? "" : " disabled") + ">" +
+          (state.confirmKey === "buy-" + row.id
+            ? "Confirm buy" : "Buy with zeny") + "</button>" +
+          (payer
+            ? "<span>Paid by " + esc(payer.name) +
+              " (offline). The item waits under Claims.</span>"
+            : "<span>Choose an offline paying character above, or buy " +
+              "in game with <span class=\"fmui-mono\">@ah</span>.</span>");
+      } else if (kind === "listing") {
+        actions = "<span>Buy in game: <span class=\"fmui-mono\">@ah</span> — " +
+          esc(unitLabel(c)) + " is checked against your live inventory " +
+          "and balance there. Website/launcher buying is zeny-only.</span>";
+      } else {
+        actions = "<span>Sell into it in game: " +
+          "<span class=\"fmui-mono\">@ah orders</span>.</span>";
+      }
+      q("detail").innerHTML =
+        '<div class="fmui-detail"><h4>' + esc(itemTitle(row)) +
+        " × " + fmt(row.amount) + "</h4>" +
+        '<div class="fmui-kv">' +
+        "<div><span>Unit price</span>" + esc(priceText(row.price, row)) + "</div>" +
+        "<div><span>Total</span>" +
+        esc(priceText(Number(row.price || 0) * Number(row.amount || 0), row)) +
+        "</div><div><span>Currency</span>" + esc(unitLabel(c)) + "</div>" +
+        "<div><span>" + (kind === "order" ? "Buyer" : "Seller") + "</span>" +
+        esc(kind === "order" ? (row.buyerName || "") : (row.sellerName || "")) +
+        "</div><div><span>Expires</span>" + esc(dateText(row.expiresAt)) +
+        "</div><div><span>Properties</span>" +
+        esc(propsText(row) || "—") + "</div>" +
+        (d.preview
+          ? "<div><span>Sale tax</span>" +
+            esc(priceText(d.preview.tax, row)) + " (" +
+            esc(d.preview.taxPercent) + "%, paid by seller)</div>" +
+            "<div><span>Seller receives</span>" +
+            esc(priceText(d.preview.proceeds, row)) + "</div>"
+          : "") +
+        '</div><div class="fmui-actions">' + actions +
+        '<button type="button" data-f="detail-close">Close</button>' +
+        "</div></div>";
+    }
+    function load() {
+      syncHead();
+      syncRail();
+      chips();
+      if (state.tab === "sell") { renderSell(); return Promise.resolve(); }
+      q("content").innerHTML = empty("Loading…", "Reading the market " +
+        "for " + (host.realmLabel ? host.realmLabel() : "this realm") + ".");
+      return host.load(state.tab, params()).then(function (body) {
+        if (body && body.currencies) state.currencies = body.currencies;
+        renderBody(body || {});
+        renderDetail();
+      }).catch(function (e) {
+        q("content").innerHTML = empty("Auction House unavailable",
+          (e && e.message) || "Try Refresh in a moment. Trading still " +
+          "works in game with @ah.");
+        message((e && e.message) || "Auction House unavailable.", true);
+      });
+    }
+    function loadSide() {
+      host.load("characters", {}).then(function (body) {
+        state.characters = (body && body.characters) || [];
+        syncHead();
+        renderDetail();
+      }).catch(function () {});
+      host.load("categories", state.currency
+        ? { currency: state.currency } : {}).then(function (body) {
+        if (body && body.currencies) state.currencies = body.currencies;
+        if (body && body.categories) {
+          state.categoryCounts = {};
+          body.categories.forEach(function (c) {
+            if (c && c.id && c.count != null)
+              state.categoryCounts[c.id] = c.count;
+          });
+        }
+        extendCurrencies(body);
+        syncRail();
+        if (state.tab === "sell") renderSell();
+      }).catch(function () {});
+      host.load("claims", { page: 1, limit: 1 }).then(function (body) {
+        if (body && body.total != null) {
+          state.claimsTotal = Number(body.total);
+          syncRail();
+        }
+      }).catch(function () {});
+    }
+    function refresh() {
+      state.detail = null;
+      state.selected = null;
+      state.confirmKey = null;
+      renderDetail();
+      loadSide();
+      return load();
+    }
+    function readFilters() {
+      state.q = q("q").value.trim();
+      state.currency = q("currency").value;
+      state.sort = q("sort").value;
+      state.minPrice = q("minPrice").value;
+      state.maxPrice = q("maxPrice").value;
+      state.refineMin = q("refineMin").value;
+      state.refineMax = q("refineMax").value;
+      state.cards = q("cards").value;
+      state.cardId = q("cardId").value;
+      state.slotsMin = q("slotsMin").value;
+      state.levelMax = q("levelMax").value;
+      if ((state.minPrice !== "" || state.maxPrice !== "") &&
+          !exactCurrency()) {
+        message("A price range needs one exact unit — pick e.g. Zeny " +
+          "or a single coin, not a family.", true);
+        return false;
+      }
+      if (state.minPrice !== "" && state.maxPrice !== "" &&
+          Number(state.minPrice) > Number(state.maxPrice)) {
+        message("Min price is above max price.", true);
+        return false;
+      }
+      return true;
+    }
+    function clearFilters() {
+      state.q = ""; state.currency = ""; state.category = "all";
+      state.minPrice = state.maxPrice = state.refineMin = "";
+      state.refineMax = state.cardId = state.slotsMin = "";
+      state.levelMax = ""; state.cards = "any"; state.page = 1;
+      ["q", "minPrice", "maxPrice", "refineMin", "refineMax", "cardId",
+        "slotsMin", "levelMax"].forEach(function (f) { q(f).value = ""; });
+      q("currency").value = ""; q("cards").value = "any";
+    }
+
+    el.addEventListener("click", function (event) {
+      var t = event.target;
+      var tabBtn = t.closest("[data-tab]");
+      var catBtn = t.closest("[data-cat]");
+      var chipBtn = t.closest("[data-chip]");
+      var pageBtn = t.closest("[data-page]");
+      var detailBtn = t.closest("[data-detail]");
+      var actBtn = t.closest("[data-act]");
+      if (tabBtn) {
+        state.tab = tabBtn.dataset.tab;
+        state.page = 1; state.detail = null; state.selected = null;
+        state.confirmKey = null; message("");
+        if (state.tab === "orders" && state.sort === "price_asc")
+          state.sort = q("sort").value = "price_desc";
+        if (state.tab === "browse" && state.sort === "price_desc")
+          state.sort = q("sort").value = "price_asc";
+        renderDetail();
+        load();
+        return;
+      }
+      if (catBtn) {
+        state.category = catBtn.dataset.cat;
+        state.page = 1;
+        load();
+        return;
+      }
+      if (chipBtn) {
+        var key = chipBtn.dataset.chip;
+        if (key === "category") state.category = "all";
+        else if (key === "cards") { state.cards = "any"; q("cards").value = "any"; }
+        else {
+          state[key] = "";
+          var input = q(key);
+          if (input) input.value = "";
+        }
+        state.page = 1;
+        load();
+        return;
+      }
+      if (pageBtn && !pageBtn.disabled) {
+        state.page += pageBtn.dataset.page === "next" ? 1 : -1;
+        if (state.page < 1) state.page = 1;
+        load();
+        return;
+      }
+      if (detailBtn) {
+        var parts = detailBtn.dataset.detail.split(":");
+        var kind = parts[0], id = parts[1];
+        state.selected = { kind: kind, id: id };
+        state.confirmKey = null;
+        if (state.body) renderBody(state.body);
+        host.load(kind === "order" ? "order_detail" : "detail", { id: id })
+          .then(function (body) {
+            var row = (body && (body.item || body.listing || body.order)) ||
+              null;
+            if (!row) throw new Error("That entry is gone. Refreshing.");
+            state.detail = { kind: kind, row: row,
+              preview: body.preview || null };
+            renderDetail();
+            if (!state.detail.preview) {
+              host.load("preview", { currency: currencyOf(row).id,
+                price: row.price, quantity: row.amount })
+                .then(function (pv) {
+                  if (state.detail && String(state.detail.row.id) ===
+                      String(row.id)) {
+                    state.detail.preview = pv;
+                    renderDetail();
+                  }
+                }).catch(function () {});
+            }
+          }).catch(function (e) {
+            message((e && e.message) || "That entry is gone.", true);
+            load();
+          });
+        return;
+      }
+      if (actBtn && !actBtn.disabled) {
+        var action = actBtn.dataset.act;
+        var actId = actBtn.dataset.id;
+        var key2 = action + "-" + actId;
+        if (state.confirmKey !== key2) {
+          state.confirmKey = key2;
+          renderDetail();
+          return;
+        }
+        state.confirmKey = null;
+        var qtyInput = el.querySelector("#detail-qty");
+        var quantity = qtyInput ? Number(qtyInput.value) : 1;
+        if (action === "buy" &&
+            (!Number.isInteger(quantity) || quantity < 1)) {
+          message("Choose a valid quantity.", true);
+          return;
+        }
+        actBtn.disabled = true;
+        host.act(action, { id: Number(actId), charId: Number(state.payer),
+          quantity: quantity,
+          currency: state.detail ? currencyOf(state.detail.row).id : "zeny" })
+          .then(function (result) {
+            message((result && result.message) || "Done.");
+            state.detail = null; state.selected = null;
+            renderDetail();
+            loadSide();
+            load();
+          }).catch(function (e) {
+            message((e && e.message) ||
+              "That trade did not happen. Nothing was changed.", true);
+            load();
+          });
+        return;
+      }
+      if (t.closest('[data-f="refresh"]')) { message(""); refresh(); }
+      else if (t.closest('[data-f="full"]')) {
+        var full = el.classList.toggle("fmui-full");
+        q("full").setAttribute("aria-pressed", String(full));
+        q("full").textContent = full ? "Exit full screen" : "Full screen";
+      } else if (t.closest('[data-f="apply"]')) {
+        if (readFilters()) { state.page = 1; message(""); load(); }
+      } else if (t.closest('[data-f="clear"]')) {
+        clearFilters(); message(""); load();
+      } else if (t.closest('[data-f="detail-close"]')) {
+        state.detail = null; state.selected = null;
+        renderDetail();
+        if (state.body) renderBody(state.body);
+      } else if (t.closest('[data-f="pub-preview"]')) {
+        state.publish.currency = q("pub-currency").value;
+        state.publish.price = q("pub-price").value;
+        state.publish.quantity = q("pub-qty").value;
+        host.load("preview", { currency: state.publish.currency,
+          price: state.publish.price, quantity: state.publish.quantity })
+          .then(function (body) {
+            state.publish.result = body;
+            state.publish.error = "";
+            renderSell();
+          }).catch(function (e) {
+            state.publish.result = null;
+            state.publish.error = (e && e.message) ||
+              "That price/quantity cannot trade in this unit.";
+            renderSell();
+          });
+      }
     });
+    el.addEventListener("change", function (event) {
+      if (event.target === q("payer")) {
+        state.payer = q("payer").value;
+        renderDetail();
+      } else if (event.target === q("currency")) {
+        state.currency = q("currency").value;
+        syncRail();
+        loadSide();
+        if (readFilters()) { state.page = 1; load(); }
+      } else if (event.target === q("sort")) {
+        state.sort = q("sort").value;
+        state.page = 1;
+        load();
+      }
+    });
+    q("search-form").addEventListener("submit", function (event) {
+      event.preventDefault();
+      if (state.tab !== "browse" && state.tab !== "orders")
+        state.tab = "browse";
+      if (readFilters()) { state.page = 1; message(""); load(); }
+    });
+    el.addEventListener("keydown", function (event) {
+      if (event.key === "Escape") {
+        if (el.classList.contains("fmui-full")) {
+          el.classList.remove("fmui-full");
+          q("full").setAttribute("aria-pressed", "false");
+          q("full").textContent = "Full screen";
+        } else if (state.detail) {
+          state.detail = null; state.selected = null;
+          renderDetail();
+        }
+      }
+    });
+
+    syncHead();
+    syncRail();
+    loadSide();
+    load();
+    return { refresh: refresh, load: load };
   }
-  function ahConfirmBtn(key,label,onclick,cls){
-    var confirming=ahConfirmKey===key;
-    return '<button class="'+(cls||'ah-buy')+(confirming?' confirm':'')+'" type="button" '
-      +(ahActionBusy?'disabled ':'')+'onclick="'+onclick+'">'
-      +esc(confirming?S.ahConfirm:label)+'</button>';
+
+  global.FriheimMarketUI = { mount: mount, categories: CATEGORIES,
+    sections: SECTIONS };
+})(typeof window !== "undefined" ? window : globalThis);
+  /* market-ui:end */
+  var ahMarket=null, ahLoadedRealm=null, ahCharacters=[];
+  var ahPending={}, ahPendingAction=null;
+  function ahRealmLabel(){
+    var name=el('ah-realm-name').textContent.replace(/^\u2014\s*/,'');
+    return name||('Midgard '+currentRealm.charAt(0).toUpperCase()+currentRealm.slice(1));
   }
-  function ahArm(key){
-    if(ahConfirmKey===key){ahConfirmKey=null;clearTimeout(ahConfirmTimer);return true}
-    ahConfirmKey=key;
-    clearTimeout(ahConfirmTimer);
-    ahConfirmTimer=setTimeout(function(){ahConfirmKey=null;if(ahLastData)friheimAh(ahLastData)},6000);
-    return false;
+  function ahLoad(tab,params){
+    return new Promise(function(resolve,reject){
+      (ahPending[tab]=ahPending[tab]||[]).push({resolve:resolve,reject:reject});
+      external.invoke(JSON.stringify({function:'ah_data',
+        parameters:{tab:tab,params:params||{}}}));
+    });
   }
   function ahAct(action,params){
-    if(ahActionBusy)return;
-    ahActionBusy=true;
-    ahFeedback('info',S.ahWorking);
-    params.action=action;
-    external.invoke(JSON.stringify({function:'ah_action',parameters:params}));
+    return new Promise(function(resolve,reject){
+      ahPendingAction={resolve:resolve,reject:reject};
+      var p={action:action};Object.assign(p,params||{});
+      external.invoke(JSON.stringify({function:'ah_action',parameters:p}));
+    });
   }
-  function ahBuy(id,price,btn,currency){
-    var qtyEl=btn.parentNode.querySelector('input');
-    var quantity=Math.max(1,parseInt(qtyEl?qtyEl.value:'1',10)||1);
-    ahQty[id]=quantity;
-    if(!ahArm('buy-'+id)){if(ahLastData)friheimAh(ahLastData);return}
-    ahAct('buy',{id:id,charId:ahCharacterId(),quantity:quantity,currency:currency||'zeny'});
+  function ahEnter(force){
+    if(!force&&ahLoadedRealm===currentRealm&&ahMarket)return;
+    ahLoadedRealm=currentRealm;
+    if(!ahMarket){
+      ahMarket=window.FriheimMarketUI.mount(el('ah-market'),{
+        realmLabel:ahRealmLabel,
+        load:function(tab,params){
+          return ahLoad(tab,params).then(function(body){
+            if(tab==='characters')ahCharacters=body.characters||[];
+            return body;
+          });
+        },
+        act:function(action,params){
+          return ahAct(action,params).then(function(result){
+            toast('ok',result.message||'Done.');
+            return result;
+          });
+        }
+      });
+    }else{
+      ahMarket.refresh();
+    }
   }
-  function ahCancel(kind,id,currency){
-    if(!ahArm(kind+'-'+id)){if(ahLastData)friheimAh(ahLastData);return}
-    ahAct(kind,{id:id,currency:currency||'zeny'});
+  function friheimAh(d){
+    if(!d||!d.tab)return;
+    var queue=ahPending[d.tab]||[];
+    var pending=queue.shift();
+    if(!pending)return;
+    if(d.error){
+      var msg=d.message||(d.error==='ah_not_available'?S.ahNotAvailable
+        :d.error==='unauthorized'?S.ahUnauthorized:S.ahUnavailable);
+      pending.reject(new Error(msg));
+    }else{
+      pending.resolve(d);
+    }
   }
   function friheimAhAction(d){
-    ahActionBusy=false;
-    if(d&&d.ok){ahFeedback('ok',d.message||'Done.');toast('ok',d.message||'Done.');}
-    else{ahFeedback('err',(d&&d.message)||S.ahUnavailable);toast('err',(d&&d.message)||S.ahUnavailable);}
-    ahRefresh();
-  }
-  function ahEmpty(msg){return '<p class="ah-state">'+esc(msg)+'</p>'}
-  function friheimAh(d){
-    ahBusy=false;
-    if(!d)return;
-    if(d.tab==='characters'){
-      if(!d.error)ahRenderCharacters(d.characters||[]);
-      return;
-    }
-    if(d.tab&&d.tab!==ahTab)return;
-    if(!d.error)ahLastData=d;
-    if(d.error){
-      var msg=d.error==='ah_not_available'?S.ahNotAvailable
-        :d.error==='unauthorized'?S.ahUnauthorized:S.ahUnavailable;
-      el('ah-list').innerHTML='<p class="ah-state"><b>'+esc(S.navAuction)+'</b><br>'+esc(msg)+'</p>';
-      return;
-    }
-    var usable=ahCharacterUsable();
-    if(ahTab==='browse'){
-      var listings=d.listings||[];ahExtendCurrencyFilter(listings);
-      el('ah-list').innerHTML=listings.length?listings.map(function(r){
-        var meta=ahMeta([r.sellerName?S.ahSeller(r.sellerName):'',
-          r.cards&&r.cards.length?S.ahCards(r.cards.length):'',
-          r.mine?S.ahMineTag:'',ahSegmentTag(r),
-          r.expiresAt?S.ahExpires(String(r.expiresAt).slice(0,10)):'']);
-        var actions=r.mine?''
-          :!ahWebBuy(r)?'<span class="ah-state">'+esc(S.ahInGameUnit)+'</span>'
-          :'<input type="number" min="1" max="'+r.amount+'" value="'+(ahQty[r.id]||1)+'" aria-label="Quantity">'
-           +ahConfirmBtn('buy-'+r.id,S.ahBuy,"ahBuy("+r.id+","+r.price+",this,'"+ahCurrency(r).id+"')");
-        if(!usable&&!r.mine&&ahWebBuy(r))actions='<input type="number" value="1" disabled>'
-          +'<button class="ah-buy" type="button" disabled>'+esc(S.ahBuy)+'</button>';
-        return ahRow(ahItemTitle(r)+' ×'+ahFmt(r.amount),meta,ahPrice(r.price,r.amount,r),actions);
-      }).join(''):ahEmpty(S.ahEmptyBrowse);
-    }else if(ahTab==='orders'){
-      var orders=d.orders||[];ahExtendCurrencyFilter(orders);
-      el('ah-list').innerHTML=orders.length?orders.map(function(r){
-        var meta=ahMeta([r.buyerName?S.ahBuyer(r.buyerName):'',r.mine?S.ahMineTag:'',
-          ahSegmentTag(r),
-          r.expiresAt?S.ahExpires(String(r.expiresAt).slice(0,10)):'']);
-        var actions=!r.mine?''
-          :ahWebBuy(r)?ahConfirmBtn('cancel_order-'+r.id,S.ahCancel,
-            "ahCancel('cancel_order',"+r.id+",'"+ahCurrency(r).id+"')",'ghost')
-          :'<span class="ah-state">'+esc(S.ahCancelInGame)+'</span>';
-        return ahRow(ahItemTitle(r)+' ×'+ahFmt(r.amount),meta,ahPrice(r.price,r.amount,r),actions);
-      }).join(''):ahEmpty(S.ahEmptyOrders);
-    }else if(ahTab==='mine'){
-      ahExtendCurrencyFilter([].concat(d.listings||[],d.orders||[]));
-      var mine=(d.listings||[]).map(function(r){
-        return ahRow(ahItemTitle(r)+' ×'+ahFmt(r.amount),
-          ahMeta([S.ahBrowse,r.status||'',ahSegmentTag(r),r.expiresAt?S.ahExpires(String(r.expiresAt).slice(0,10)):'']),
-          ahPrice(r.price,r.amount,r),
-          ahConfirmBtn('cancel_listing-'+r.id,S.ahCancel,"ahCancel('cancel_listing',"+r.id+",'"+ahCurrency(r).id+"')",'ghost'));
-      }).concat((d.orders||[]).map(function(r){
-        var actions=ahWebBuy(r)
-          ?ahConfirmBtn('cancel_order-'+r.id,S.ahCancel,"ahCancel('cancel_order',"+r.id+",'"+ahCurrency(r).id+"')",'ghost')
-          :'<span class="ah-state">'+esc(S.ahCancelInGame)+'</span>';
-        return ahRow(ahItemTitle(r)+' ×'+ahFmt(r.amount),
-          ahMeta([S.ahOrders,r.status||'',ahSegmentTag(r),r.expiresAt?S.ahExpires(String(r.expiresAt).slice(0,10)):'']),
-          ahPrice(r.price,r.amount,r),actions);
-      }));
-      el('ah-list').innerHTML=mine.length?mine.join(''):ahEmpty(S.ahEmptyMine);
-    }else if(ahTab==='claims'){
-      var claims=d.claims||[];ahExtendCurrencyFilter(claims);
-      el('ah-list').innerHTML=claims.length?claims.map(function(r){
-        var isItem=r.kind==='item';
-        var qty=r.currencyAmount||r.zeny||r.amount;
-        var title=isItem?ahItemTitle(r)+' ×'+ahFmt(r.amount)
-          :ahFmt(qty)+' '+ahUnitLabel(ahCurrency(r));
-        return ahRow(title,ahMeta([r.note||'',
-          r.cards&&r.cards.length?S.ahCards(r.cards.length):'',
-          ahSegmentTag(r),
-          r.createdAt?String(r.createdAt).slice(0,10):'',S.ahCollectInGame]),
-          isItem?'':ahFmt(qty)+' '+esc(ahUnitLabel(ahCurrency(r))),'');
-      }).join(''):ahEmpty(S.ahEmptyClaims);
-    }else if(ahTab==='history'){
-      var history=d.history||[];ahExtendCurrencyFilter(history);
-      el('ah-list').innerHTML=history.length?history.map(function(r){
-        var kind=r.kind==='sell'?S.ahHistorySell||'Sold':r.kind==='buy'?S.ahHistoryBuy||'Bought':r.kind;
-        return ahRow(kind+' — '+ahItemTitle(r)+' ×'+ahFmt(r.amount),
-          ahMeta([r.counterpart||'',ahSegmentTag(r),r.createdAt?String(r.createdAt).slice(0,10):'']),
-          ahPrice(r.price,r.amount,r),'');
-      }).join(''):ahEmpty(S.ahEmptyHistory);
+    var pending=ahPendingAction;ahPendingAction=null;
+    if(!pending)return;
+    if(d&&d.ok)pending.resolve({message:d.message||'Done.'});
+    else{
+      var msg=(d&&d.message)||S.ahUnavailable;
+      toast('err',msg);
+      pending.reject(new Error(msg));
     }
   }
 

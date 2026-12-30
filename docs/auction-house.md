@@ -10,9 +10,15 @@ is the only thing the launcher talks to.
 
 ## What is in the launcher, and what stays in game
 
-In the launcher (per selected realm): browse/search listings, open
-buy orders, my listings + buy orders, pending claims, history,
-buying a listing, and cancelling my listing or buy order.
+In the launcher (per selected realm): the full-screen shared
+Market UI (vendored byte-for-byte from `friheim-market-ui/web`,
+same component as the website panel) — categories/filters rail on
+the left; browse/search results, listing/order detail, publish
+fee preview, open buy orders, my listings + buy orders, pending
+claims (with badge), history, buying a listing, and cancelling
+my listing or buy order on the right. Empty search browses
+everything; price ranges and price sorts only compare inside one
+currency.
 
 In game only (`@ah`), because they need a live inventory/zeny:
 listing an item for sale, **placing a buy order**, selling into a
@@ -33,16 +39,24 @@ applies to the seller's proceeds, as in game).
 
 Rail entry **Auction House** (Play / News / Panel / Auction House /
 Account / Settings), Play footer always visible, English-first.
-Tabs, always for the realm selected on the Play view:
+Sections, always for the realm selected on the Play view, with a
+categories/filters rail (category counts, price unit, price range
+in one exact unit, refine, cards, slots, required level, sort)
+and a full-screen toggle (Esc exits):
 
-- **Browse** — search (item ID or seller name) + fixed-price
-  listings, quantity + Buy (two-step confirm).
+- **Browse** — search (item ID or seller name; empty browses all)
+  + fixed-price listings; Details opens the right-hand detail
+  panel with the authoritative fee preview, quantity + Buy
+  (two-step confirm, zeny only).
+- **Sell / Publish** — honest in-game publishing instructions
+  plus the authoritative fee/duration preview.
 - **Buy Orders** — open buy orders (search by item ID or buyer),
-  Cancel on my own; placing one is in game (`@ah orders`).
-- **Mine** — my active listings and buy orders, with Cancel.
-- **Claims** — pending zeny/item claims, read-only here; collect
-  in game (`@ah claims`).
-- **History** — my buys and sells.
+  Cancel on my own zeny orders; placing one is in game
+  (`@ah orders`).
+- **My Listings** — my active listings and buy orders, with Cancel.
+- **Claims** — pending zeny/item claims with a count badge,
+  read-only here; collect in game (`@ah claims`).
+- **History** — my buys and sells, paginated.
 
 Item names are Gravity data and are not shipped by the API, so
 rows honestly show `#<itemId>` with refine/cards from `props`.

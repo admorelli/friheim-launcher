@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## [0.4.14] - 2026-12-30
+### Added
+- Full-screen Auction House in the launcher, rendering the shared
+  Market UI component vendored from friheim-market-ui/web (same
+  component as the website panel): categories/filters rail on the
+  left, results, detail and publish fee preview on the right,
+  Sell/Publish, Buy Orders, My Listings, Claims with badge and
+  History. Multi-currency without conversion; price ranges and
+  price sorts only compare inside one currency; empty search
+  browses everything. Buying stays zeny-only with an offline
+  character; publishing, buy-order creation, selling into an
+  order and collecting claims stay in game (@ah). The Rust bridge
+  whitelists the new filter parameters and the
+  categories/preview/detail tabs.
+
 ## [0.4.13] - 2026-12-27
 ### Added
 - Auction House multi-unit prices in the launcher: zeny, barter

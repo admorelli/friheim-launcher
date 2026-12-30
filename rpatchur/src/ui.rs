@@ -1030,17 +1030,14 @@ fn handle_news_data(ctx: &UiContext) {
 }
 
 /// Auction House tab for the selected realm (Allan, 2026-12-27):
-/// Browse/Search, Buy Orders, Mine, Claims and History in the
+/// full-screen shared Market UI (Browse, Sell/Publish preview,
+/// Buy Orders, My Listings, Claims, History, categories/detail) in the
 /// patcher, through the global account API with the launcher
 /// session. The realm always comes from Rust's selected realm,
 /// never from the page, and the session token never reaches it.
 fn handle_ah_data(ctx: &UiContext, parameters: Value) {
     let tab = parameters["tab"].as_str().unwrap_or_default().to_string();
-    let query = parameters["q"].as_str().unwrap_or_default().to_string();
-    let currency = parameters["currency"]
-        .as_str()
-        .unwrap_or_default()
-        .to_string();
+    let params = parameters["params"].clone();
     let ctx = ctx.clone();
     let realm = selected_realm(&ctx);
     let api_url = global_api_url(&ctx);
@@ -1050,7 +1047,7 @@ fn handle_ah_data(ctx: &UiContext, parameters: Value) {
             .build()
         {
             Ok(runtime) => runtime.block_on(crate::auction::ah_data(
-                &realm.id, &api_url, &tab, &query, &currency,
+                &realm.id, &api_url, &tab, &params,
             )),
             Err(_) => serde_json::json!({ "error": "ah_unavailable", "tab": tab }),
         };

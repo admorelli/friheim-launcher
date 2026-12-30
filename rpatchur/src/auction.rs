@@ -23,6 +23,17 @@
 //! - `GET  /api/ah/claims?realm=`                 pending claims
 //! - `GET  /api/ah/history?realm=&currency=&limit=50` my history
 //! - `GET  /api/ah/characters?realm=`             payer picker (zeny, online)
+//! - `GET  /api/ah/categories?realm=&currency=`    full-screen categories + counts
+//! - `GET  /api/ah/preview?realm=&currency=&price=&quantity=` fee preview
+//! - `GET  /api/ah/listings/{id}?realm=` / `orders/{id}` full detail
+//!
+//! Full-screen search (Allan, 2026-12-27): the page renders the
+//! shared Market UI component (friheim-market-ui/web, vendored
+//! into friheim-index.html); this module whitelists its filter
+//! parameters (category/sort/price range/refine/cards/slots/level/
+//! page) before they reach the API. Empty search browses
+//! everything. Price ranges/sorts only compare inside one
+//! currency — the API enforces it, the UI says it.
 //! - `POST /api/ah/listings/{id}/buy?realm=`      `{charId, quantity}`
 //! - `POST /api/ah/listings/{id}/cancel?realm=`   `{}`
 //! - `POST /api/ah/orders/{id}/cancel?realm=`     `{}`
@@ -68,6 +79,11 @@ pub fn tab_path(tab: &str) -> Option<&'static str> {
         // offline); without a usable character the page disables
         // Buy honestly instead of guessing one.
         "characters" => Some("/api/ah/characters"),
+        "categories" => Some("/api/ah/categories"),
+        "preview" => Some("/api/ah/preview"),
+        // Detail paths get the validated id appended in ah_data_inner.
+        "detail" => Some("/api/ah/listings"),
+        "order_detail" => Some("/api/ah/orders"),
         _ => None,
     }
 }
@@ -113,40 +129,133 @@ fn encode_query(raw: &str) -> String {
 /// returns a JSON payload for the page: sanitized data, or
 /// `{error: "ah_not_available" | "unauthorized" | "ah_unavailable"}`
 /// so the view can be honest about offline/not-built-yet states.
-pub async fn ah_data(realm: &str, api_url: &str, tab: &str, query: &str, currency: &str) -> Value {
-    match ah_data_inner(realm, api_url, tab, query, currency).await {
+pub async fn ah_data(realm: &str, api_url: &str, tab: &str, params: &Value) -> Value {
+    match ah_data_inner(realm, api_url, tab, params).await {
         Ok(value) => value,
-        Err(error) => json!({ "error": error, "realm": realm, "tab": tab }),
+        Err((error, message)) => {
+            json!({ "error": error, "message": message, "realm": realm, "tab": tab })
+        }
     }
+}
+
+/// Whitelisted full-screen search parameters. The page is not
+/// trusted: enums are checked against the contract, numbers are
+/// parsed and clamped, text is capped and encoded. Anything else
+/// is dropped, never steered into the URL raw.
+pub fn search_query(tab: &str, params: &Value) -> String {
+    let mut out = String::new();
+    let mut push = |key: &str, value: String| {
+        out.push_str(&format!("&{key}={}", encode_query(&value)));
+    };
+    let text = |key: &str| params[key].as_str().unwrap_or_default().trim().to_string();
+    let num = |key: &str, max: u64| -> Option<u64> {
+        params[key]
+            .as_u64()
+            .or_else(|| params[key].as_str().and_then(|v| v.parse().ok()))
+            .filter(|v| *v <= max)
+    };
+    if matches!(tab, "browse" | "orders") {
+        let q = text("q");
+        if !q.is_empty() {
+            push("q", q);
+        }
+        let category = text("category").to_ascii_lowercase();
+        if matches!(
+            category.as_str(),
+            "weapon"
+                | "armor"
+                | "costume"
+                | "shadow"
+                | "card"
+                | "consumable"
+                | "ammo"
+                | "pet"
+                | "etc"
+                | "other"
+        ) {
+            push("category", category);
+        }
+        let sort = text("sort").to_ascii_lowercase();
+        if matches!(
+            sort.as_str(),
+            "price_asc" | "price_desc" | "newest" | "ending" | "amount_desc"
+        ) {
+            push("sort", sort);
+        }
+        for (key, max) in [
+            ("minPrice", 2_000_000_000),
+            ("maxPrice", 2_000_000_000),
+            ("slotsMin", 4),
+            ("levelMin", 300),
+            ("levelMax", 300),
+        ] {
+            if let Some(v) = num(key, max) {
+                push(key, v.to_string());
+            }
+        }
+        if tab == "browse" {
+            for (key, max) in [("refineMin", 20), ("refineMax", 20), ("cardId", 999_999)] {
+                if let Some(v) = num(key, max) {
+                    push(key, v.to_string());
+                }
+            }
+            let cards = text("cards").to_ascii_lowercase();
+            if matches!(cards.as_str(), "none" | "some") {
+                push("cards", cards);
+            }
+        }
+    }
+    if matches!(
+        tab,
+        "browse" | "orders" | "mine" | "history" | "categories" | "preview"
+    ) {
+        if let Some(unit) = valid_currency(&text("currency")) {
+            push("currency", unit);
+        }
+    }
+    if tab == "preview" {
+        for (key, max) in [("price", 2_000_000_000), ("quantity", 1_000_000)] {
+            if let Some(v) = num(key, max) {
+                push(key, v.to_string());
+            }
+        }
+    }
+    if matches!(tab, "browse" | "orders" | "claims" | "history") {
+        if let Some(page) = num("page", 10_000).filter(|v| *v >= 1) {
+            push("page", page.to_string());
+        }
+        let limit = num("limit", 100).filter(|v| *v >= 1).unwrap_or(25);
+        push("limit", limit.to_string());
+    }
+    out
 }
 
 async fn ah_data_inner(
     realm: &str,
     api_url: &str,
     tab: &str,
-    query: &str,
-    currency: &str,
-) -> std::result::Result<Value, &'static str> {
-    let path = tab_path(tab).ok_or("ah_unavailable")?;
+    params: &Value,
+) -> std::result::Result<Value, (&'static str, String)> {
+    let path = tab_path(tab).ok_or(("ah_unavailable", String::new()))?;
     if !valid_realm(realm) {
-        return Err("ah_unavailable");
+        return Err(("ah_unavailable", String::new()));
     }
-    let base = validate_api_url(api_url).map_err(|_| "ah_unavailable")?;
-    let session = load_session().ok_or("unauthorized")?;
-    let mut url = format!("{base}{path}?realm={realm}");
-    if matches!(tab, "browse" | "orders" | "history") {
-        url.push_str("&limit=50");
-    }
-    if matches!(tab, "browse" | "orders") && !query.trim().is_empty() {
-        url.push_str(&format!("&q={}", encode_query(query)));
-    }
-    if matches!(tab, "browse" | "orders" | "mine" | "history") {
-        if let Some(unit) = valid_currency(currency) {
-            url.push_str(&format!("&currency={}", encode_query(&unit)));
-        }
-    }
+    let base = validate_api_url(api_url).map_err(|_| ("ah_unavailable", String::new()))?;
+    let session = load_session().ok_or(("unauthorized", String::new()))?;
+    let detail_id = if matches!(tab, "detail" | "order_detail") {
+        format!(
+            "/{}",
+            positive_id(params, "id").map_err(|_| ("ah_unavailable", String::new()))?
+        )
+    } else {
+        String::new()
+    };
+    let url = format!(
+        "{base}{path}{detail_id}?realm={realm}{}",
+        search_query(tab, params)
+    );
     let response = api_client()
-        .map_err(|_| "ah_unavailable")?
+        .map_err(|_| ("ah_unavailable", String::new()))?
         .get(url)
         .header(
             reqwest::header::COOKIE,
@@ -154,17 +263,31 @@ async fn ah_data_inner(
         )
         .send()
         .await
-        .map_err(|_| "ah_unavailable")?;
-    match response.status().as_u16() {
+        .map_err(|_| ("ah_unavailable", String::new()))?;
+    let status = response.status().as_u16();
+    let text = response
+        .text()
+        .await
+        .map_err(|_| ("ah_unavailable", String::new()))?;
+    match status {
         200..=299 => {}
-        401 | 403 => return Err("unauthorized"),
-        // Not built yet on the API (current stub answers 501) or a
-        // realm API refusing panel routes (410): honest placeholder.
-        404 | 410 | 501 => return Err("ah_not_available"),
-        _ => return Err("ah_unavailable"),
+        401 | 403 => return Err(("unauthorized", String::new())),
+        // Not built yet on the API or a realm API refusing panel
+        // routes (410): honest placeholder. A 400/404/409 carries
+        // the API's structured message (invalid filter, listing
+        // gone, metadata not migrated yet) — relay it capped.
+        410 | 501 => return Err(("ah_not_available", String::new())),
+        400 | 404 | 409 => {
+            let raw: Value = serde_json::from_str(&text).unwrap_or_default();
+            let message = raw["message"]
+                .as_str()
+                .map(|m| m.chars().take(300).collect())
+                .unwrap_or_default();
+            return Err(("ah_invalid", message));
+        }
+        _ => return Err(("ah_unavailable", String::new())),
     }
-    let text = response.text().await.map_err(|_| "ah_unavailable")?;
-    let raw: Value = serde_json::from_str(&text).map_err(|_| "ah_unavailable")?;
+    let raw: Value = serde_json::from_str(&text).map_err(|_| ("ah_unavailable", String::new()))?;
     Ok(sanitize_tab(tab, realm, &raw))
 }
 
@@ -487,6 +610,65 @@ fn sanitize_segment(item: &Value) -> String {
     }
 }
 
+/// Full-screen metadata tail, sanitized (category id capped,
+/// numbers coerced). Absent metadata stays honest: category
+/// "other", itemType -1.
+fn sanitize_meta(item: &Value) -> Value {
+    let category = text_field(item, &["category"], 32).to_ascii_lowercase();
+    json!({
+        "category": if matches!(category.as_str(),
+            "weapon" | "armor" | "costume" | "shadow" | "card"
+            | "consumable" | "ammo" | "pet" | "etc" | "other") {
+            category
+        } else {
+            "other".to_string()
+        },
+        "itemType": item["itemType"].as_i64().unwrap_or(-1),
+        "itemSubtype": item["itemSubtype"].as_i64().unwrap_or(0),
+        "locations": num_field(item, &["locations"]),
+        "slots": num_field(item, &["slots"]),
+        "equipLevelMin": num_field(item, &["equipLevelMin"]),
+        "equipLevelMax": num_field(item, &["equipLevelMax"]),
+    })
+}
+
+fn sanitize_props(item: &Value) -> Value {
+    let props = &item["props"];
+    let options: Vec<Value> = props["options"]
+        .as_array()
+        .map(|opts| {
+            opts.iter()
+                .take(5)
+                .map(|o| {
+                    json!({
+                        "id": num_field(o, &["id"]),
+                        "value": o["value"].as_i64().unwrap_or(0),
+                        "param": num_field(o, &["param"]),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    json!({
+        "refine": refine_of(item),
+        "identified": props["identified"].as_bool().unwrap_or(true),
+        "broken": props["broken"].as_bool().unwrap_or(false),
+        "cards": props_cards(item),
+        "grade": num_field(props, &["grade"]),
+        "options": options,
+    })
+}
+
+fn merge_meta(mut row: Value, item: &Value) -> Value {
+    if let (Some(row_obj), Some(meta_obj)) = (row.as_object_mut(), sanitize_meta(item).as_object())
+    {
+        for (k, v) in meta_obj {
+            row_obj.insert(k.clone(), v.clone());
+        }
+    }
+    row
+}
+
 fn sanitize_listing(item: &Value) -> Value {
     let nested_cards = props_cards(item);
     let cards: Vec<u64> = if !nested_cards.is_empty() {
@@ -510,38 +692,47 @@ fn sanitize_listing(item: &Value) -> Value {
                     .collect()
             })
     };
-    json!({
-        "id": num_field(item, &["id"]),
-        "itemId": num_field(item, &["itemId", "item_id"]),
-        "itemName": text_field(item, &["itemName", "name", "item_name"], 120),
-        "amount": num_field(item, &["amount", "qty", "quantity"]),
-        "price": num_field(item, &["price", "priceZeny", "zeny"]),
-        "currency": sanitize_currency(item),
-        "segment": sanitize_segment(item),
-        "refine": refine_of(item),
-        "cards": cards,
-        "sellerName": text_field(item, &["sellerName", "seller", "seller_name"], 64),
-        "status": text_field(item, &["status"], 32),
-        "expiresAt": text_field(item, &["expiresAt", "expires_at"], 40),
-        "mine": bool_field(item, &["mine", "own", "isMine"]),
-    })
+    merge_meta(
+        json!({
+            "id": num_field(item, &["id"]),
+            "itemId": num_field(item, &["itemId", "item_id"]),
+            "itemName": text_field(item, &["itemName", "name", "item_name"], 120),
+            "amount": num_field(item, &["amount", "qty", "quantity"]),
+            "price": num_field(item, &["price", "priceZeny", "zeny"]),
+            "currency": sanitize_currency(item),
+            "segment": sanitize_segment(item),
+            "refine": refine_of(item),
+            "cards": cards,
+            "props": sanitize_props(item),
+            "sellerName": text_field(item, &["sellerName", "seller", "seller_name"], 64),
+            "status": text_field(item, &["status"], 32),
+            "createdAt": text_field(item, &["createdAt", "created_at"], 40),
+            "expiresAt": text_field(item, &["expiresAt", "expires_at"], 40),
+            "mine": bool_field(item, &["mine", "own", "isMine"]),
+        }),
+        item,
+    )
 }
 
 fn sanitize_order(item: &Value) -> Value {
-    json!({
-        "id": num_field(item, &["id"]),
-        "itemId": num_field(item, &["itemId", "item_id"]),
-        "itemName": text_field(item, &["itemName", "name", "item_name"], 120),
-        "amount": num_field(item, &["amount", "qty", "quantity"]),
-        "price": num_field(item, &["price", "priceZeny", "zeny"]),
-        "currency": sanitize_currency(item),
-        "segment": sanitize_segment(item),
-        "escrow": num_field(item, &["escrow"]),
-        "buyerName": text_field(item, &["buyerName", "buyer", "buyer_name"], 64),
-        "status": text_field(item, &["status"], 32),
-        "expiresAt": text_field(item, &["expiresAt", "expires_at"], 40),
-        "mine": bool_field(item, &["mine", "own", "isMine"]),
-    })
+    merge_meta(
+        json!({
+            "id": num_field(item, &["id"]),
+            "itemId": num_field(item, &["itemId", "item_id"]),
+            "itemName": text_field(item, &["itemName", "name", "item_name"], 120),
+            "amount": num_field(item, &["amount", "qty", "quantity"]),
+            "price": num_field(item, &["price", "priceZeny", "zeny"]),
+            "currency": sanitize_currency(item),
+            "segment": sanitize_segment(item),
+            "escrow": num_field(item, &["escrow"]),
+            "buyerName": text_field(item, &["buyerName", "buyer", "buyer_name"], 64),
+            "status": text_field(item, &["status"], 32),
+            "createdAt": text_field(item, &["createdAt", "created_at"], 40),
+            "expiresAt": text_field(item, &["expiresAt", "expires_at"], 40),
+            "mine": bool_field(item, &["mine", "own", "isMine"]),
+        }),
+        item,
+    )
 }
 
 fn sanitize_claim(item: &Value) -> Value {
@@ -557,6 +748,7 @@ fn sanitize_claim(item: &Value) -> Value {
         "currencyAmount": num_field(item, &["currencyAmount", "currency_amount"]),
         "refine": refine_of(item),
         "cards": props_cards(item),
+        "props": sanitize_props(item),
         "note": text_field(item, &["note"], 160),
         "createdAt": text_field(item, &["createdAt", "created_at"], 40),
     })
@@ -589,20 +781,61 @@ fn sanitize_character(item: &Value) -> Value {
     })
 }
 
+fn sanitize_catalog(raw: &Value) -> Vec<Value> {
+    rows(raw, &["currencies"])
+        .iter()
+        .map(|c| {
+            let mut cur = sanitize_currency(&json!({ "currency": c }));
+            cur["taxPercent"] = json!(num_field(c, &["taxPercent"]));
+            cur["maxPrice"] = json!(num_field(c, &["maxPrice"]));
+            cur["maxTotal"] = json!(num_field(c, &["maxTotal"]));
+            cur["durationDays"] = json!(num_field(c, &["durationDays"]));
+            cur
+        })
+        .collect()
+}
+
 pub fn sanitize_tab(tab: &str, realm: &str, raw: &Value) -> Value {
     let mut out = json!({ "realm": realm, "tab": tab });
+    // Pagination/provisioning facts the shared UI renders; absent
+    // stays absent (the UI treats missing totals as 0 honestly).
+    for key in ["total", "limit", "offset", "page", "pageSize", "pages"] {
+        if let Some(v) = raw[key].as_u64() {
+            out[key] = json!(v);
+        }
+    }
+    if let Some(v) = raw["provisioned"].as_bool() {
+        out["provisioned"] = json!(v);
+    }
+    if raw["currencies"].is_array() {
+        out["currencies"] = json!(sanitize_catalog(raw));
+    }
+    if raw["categories"].is_array() {
+        out["categories"] = json!(rows(raw, &["categories"])
+            .iter()
+            .map(|c| {
+                json!({
+                    "id": text_field(c, &["id"], 32),
+                    "label": text_field(c, &["label"], 48),
+                    "count": c["count"].as_u64(),
+                })
+            })
+            .collect::<Vec<_>>());
+    }
     match tab {
         "browse" => {
             out["listings"] = json!(rows(raw, &["listings", "items", "results"])
                 .iter()
                 .map(sanitize_listing)
                 .collect::<Vec<_>>());
+            out["items"] = out["listings"].clone();
         }
         "orders" => {
             out["orders"] = json!(rows(raw, &["orders", "buyOrders", "items", "results"])
                 .iter()
                 .map(sanitize_order)
                 .collect::<Vec<_>>());
+            out["items"] = out["orders"].clone();
         }
         "mine" => {
             out["listings"] = json!(rows(raw, &["listings"])
@@ -615,12 +848,20 @@ pub fn sanitize_tab(tab: &str, realm: &str, raw: &Value) -> Value {
                 .collect::<Vec<_>>());
         }
         "claims" => {
+            out["items"] = json!(rows(raw, &["claims", "items", "results"])
+                .iter()
+                .map(sanitize_claim)
+                .collect::<Vec<_>>());
             out["claims"] = json!(rows(raw, &["claims", "items", "results"])
                 .iter()
                 .map(sanitize_claim)
                 .collect::<Vec<_>>());
         }
         "history" => {
+            out["items"] = json!(rows(raw, &["history", "entries", "items", "results"])
+                .iter()
+                .map(sanitize_history)
+                .collect::<Vec<_>>());
             out["history"] = json!(rows(raw, &["history", "entries", "items", "results"])
                 .iter()
                 .map(sanitize_history)
@@ -631,6 +872,32 @@ pub fn sanitize_tab(tab: &str, realm: &str, raw: &Value) -> Value {
                 .iter()
                 .map(sanitize_character)
                 .collect::<Vec<_>>());
+        }
+        "categories" => {
+            if let Some(v) = raw["metadataAvailable"].as_bool() {
+                out["metadataAvailable"] = json!(v);
+            }
+        }
+        "preview" => {
+            out["currency"] = sanitize_currency(&json!({ "currency": raw["currency"] }));
+            for key in [
+                "price",
+                "quantity",
+                "total",
+                "tax",
+                "proceeds",
+                "taxPercent",
+                "durationDays",
+            ] {
+                out[key] = json!(num_field(raw, &[key]));
+            }
+            out["expiresAt"] = json!(text_field(raw, &["expiresAt"], 40));
+        }
+        "detail" => {
+            out["item"] = sanitize_listing(&raw["item"]);
+        }
+        "order_detail" => {
+            out["item"] = sanitize_order(&raw["item"]);
         }
         _ => {}
     }
@@ -810,5 +1077,76 @@ mod tests {
     fn search_query_is_encoded_and_capped() {
         assert_eq!(encode_query("red potion&x=1"), "red+potion%26x%3D1");
         assert!(encode_query(&"a".repeat(200)).len() <= 64);
+    }
+    #[test]
+    fn fullscreen_search_params_are_whitelisted() {
+        let params = json!({
+            "q": "501", "currency": "zeny", "category": "weapon",
+            "sort": "price_asc", "minPrice": 100, "refineMin": 7,
+            "cards": "some", "slotsMin": 1, "levelMax": 99,
+            "page": 2, "limit": 25, "admin": "1", "sort2": "x"
+        });
+        let qs = search_query("browse", &params);
+        assert!(qs.contains("&q=501"), "{qs}");
+        assert!(qs.contains("&category=weapon"), "{qs}");
+        assert!(qs.contains("&minPrice=100"), "{qs}");
+        assert!(qs.contains("&refineMin=7"), "{qs}");
+        assert!(qs.contains("&page=2&limit=25"), "{qs}");
+        assert!(!qs.contains("admin"), "{qs}");
+        // Empty search browses everything: no q is sent.
+        let empty = search_query("browse", &json!({}));
+        assert!(!empty.contains("q="), "{empty}");
+        // Refine/card filters never reach buy orders; bogus enums drop.
+        let orders = search_query(
+            "orders",
+            &json!({"refineMin": 7, "cards": "some", "category": "nope",
+                    "sort": "random", "currency": "x&admin=1"}),
+        );
+        assert!(!orders.contains("refineMin"), "{orders}");
+        assert!(!orders.contains("category"), "{orders}");
+        assert!(!orders.contains("sort"), "{orders}");
+        assert!(!orders.contains("currency"), "{orders}");
+        assert_eq!(tab_path("categories"), Some("/api/ah/categories"));
+        assert_eq!(tab_path("preview"), Some("/api/ah/preview"));
+        assert_eq!(tab_path("detail"), Some("/api/ah/listings"));
+    }
+
+    #[test]
+    fn fullscreen_rows_carry_metadata_and_pagination() {
+        let raw = json!({
+            "total": 42, "page": 2, "pages": 3, "provisioned": true,
+            "categories": [{"id": "weapon", "label": "Weapons", "count": 12}],
+            "currencies": [{"id": "mora_coin", "kind": "episode_coin",
+                            "label": "Episode coin", "itemId": 6380,
+                            "taxPercent": 5, "maxPrice": 100000}],
+            "items": [{
+                "id": 7, "itemId": 1201, "amount": 1, "price": 5000,
+                "sellerName": "Seller", "category": "weapon",
+                "itemType": 5, "slots": 3, "equipLevelMin": 1,
+                "currency": {"id": "zeny", "label": "Zeny"},
+                "props": {"refine": 7, "cards": [4001], "grade": 2,
+                          "identified": true, "options": []}
+            }]
+        });
+        let clean = sanitize_tab("browse", "pure", &raw);
+        assert_eq!(clean["total"], 42);
+        assert_eq!(clean["pages"], 3);
+        assert_eq!(clean["categories"][0]["count"], 12);
+        assert_eq!(clean["currencies"][0]["id"], "mora_coin");
+        let row = &clean["items"][0];
+        assert_eq!(row["category"], "weapon");
+        assert_eq!(row["slots"], 3);
+        assert_eq!(row["props"]["refine"], 7);
+        assert_eq!(row["props"]["cards"][0], 4001);
+        let preview = sanitize_tab(
+            "preview",
+            "pure",
+            &json!({"currency": {"id": "cosmetic_credit", "label": "Cosmetic Credits"},
+                    "price": 100, "quantity": 2, "total": 200, "tax": 0,
+                    "proceeds": 200, "taxPercent": 0, "durationDays": 7,
+                    "expiresAt": "2027-01-06T00:00:00Z"}),
+        );
+        assert_eq!(preview["tax"], 0);
+        assert_eq!(preview["currency"]["webBuy"], false);
     }
 }
