@@ -194,7 +194,10 @@ pub async fn current_account(api_url: &str) -> Option<LauncherSession> {
     let response = api_client()
         .ok()?
         .get(format!("{base}/api/me"))
-        .header(reqwest::header::COOKIE, format!("{COOKIE_NAME}={}", session.token))
+        .header(
+            reqwest::header::COOKIE,
+            format!("{COOKIE_NAME}={}", session.token),
+        )
         .send()
         .await
         .ok()?;
@@ -242,7 +245,10 @@ pub async fn panel_data(realm: &str, api_url: &str) -> Result<serde_json::Value>
     ] {
         let response = client
             .get(format!("{base}{path}"))
-            .header(reqwest::header::COOKIE, format!("{COOKIE_NAME}={}", session.token))
+            .header(
+                reqwest::header::COOKIE,
+                format!("{COOKIE_NAME}={}", session.token),
+            )
             .send()
             .await
             .context("Account service unavailable")?;
@@ -272,8 +278,7 @@ pub async fn news(api_url: &str) -> Result<serde_json::Value> {
         return Err(anyhow!("News unavailable"));
     }
     let text = response.text().await.context("News unavailable")?;
-    let value: serde_json::Value =
-        serde_json::from_str(&text).context("News unavailable")?;
+    let value: serde_json::Value = serde_json::from_str(&text).context("News unavailable")?;
     Ok(sanitize_news(&value))
 }
 
@@ -306,6 +311,33 @@ fn sanitize_news(value: &serde_json::Value) -> serde_json::Value {
     serde_json::json!({ "items": items })
 }
 
+/// Public realm status for the launcher shell. No session is sent;
+/// only the fields the page renders survive sanitisation, and a
+/// failed probe is reported as unavailable, never invented online.
+pub async fn realm_status(api_url: &str) -> Result<serde_json::Value> {
+    let base = validate_api_url(api_url)?;
+    let response = api_client()?
+        .get(format!("{base}/api/status"))
+        .send()
+        .await
+        .context("Realm status unavailable")?;
+    if !response.status().is_success() {
+        return Err(anyhow!("Realm status unavailable"));
+    }
+    let text = response.text().await.context("Realm status unavailable")?;
+    let value: serde_json::Value =
+        serde_json::from_str(&text).context("Realm status unavailable")?;
+    Ok(sanitize_realm_status(&value))
+}
+
+fn sanitize_realm_status(value: &serde_json::Value) -> serde_json::Value {
+    serde_json::json!({
+        "online": value["online"].as_bool().unwrap_or(false),
+        "playersOnline": value["playersOnline"].as_i64(),
+        "checkedAtUnix": value["checkedAtUnix"].as_i64(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -330,7 +362,28 @@ mod tests {
         assert_eq!(items.len(), 1);
         assert_eq!(items[0]["title"], "Hello");
         assert!(items[0].get("extra").is_none());
-        assert_eq!(sanitize_news(&serde_json::json!({}))["items"].as_array().unwrap().len(), 0);
+        assert_eq!(
+            sanitize_news(&serde_json::json!({}))["items"]
+                .as_array()
+                .unwrap()
+                .len(),
+            0
+        );
+    }
+
+    #[test]
+    fn realm_status_is_sanitized() {
+        let clean = sanitize_realm_status(&serde_json::json!({
+            "online": true, "playersOnline": 12, "checkedAtUnix": 42,
+            "databaseUrl": "must-not-leak"
+        }));
+        assert_eq!(clean["online"], true);
+        assert_eq!(clean["playersOnline"], 12);
+        assert!(clean.get("databaseUrl").is_none());
+        assert_eq!(
+            sanitize_realm_status(&serde_json::json!({}))["online"],
+            false
+        );
     }
 
     #[test]
@@ -345,7 +398,10 @@ mod tests {
             parse_session_cookie("friheim_panel=abcdefghijklmnopqrstuvwxyz; Path=/; HttpOnly"),
             Some("abcdefghijklmnopqrstuvwxyz".to_string())
         );
-        assert_eq!(parse_session_cookie("other=abcdefghijklmnopqrstuvwxyz"), None);
+        assert_eq!(
+            parse_session_cookie("other=abcdefghijklmnopqrstuvwxyz"),
+            None
+        );
         assert_eq!(parse_session_cookie("friheim_panel=short"), None);
     }
 }
@@ -359,7 +415,10 @@ pub async fn game_ticket(realm: &str, api_url: &str) -> Result<(String, String)>
         .post(format!("{base}/api/auth/game-ticket"))
         .header("X-Friheim-Panel", "1")
         .header(reqwest::header::CONTENT_TYPE, "application/json")
-        .header(reqwest::header::COOKIE, format!("{COOKIE_NAME}={}", session.token))
+        .header(
+            reqwest::header::COOKIE,
+            format!("{COOKIE_NAME}={}", session.token),
+        )
         .body(serde_json::json!({ "realm": realm }).to_string())
         .send()
         .await

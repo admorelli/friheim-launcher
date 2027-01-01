@@ -28,7 +28,7 @@
       radial-gradient(800px 520px at -10% 110%,#0f766e44,transparent 60%),
       linear-gradient(160deg,var(--fri-navy-900) 0%,var(--fri-navy-800) 55%,#0d3b3e 100%);
     display:grid;grid-template-columns:var(--fri-rail) minmax(0,1fr);
-    grid-template-rows:minmax(0,1fr) auto;overflow:hidden}
+    grid-template-rows:minmax(0,1fr);overflow:hidden}
   button{font-family:inherit;border:0;border-radius:12px;cursor:pointer;font-weight:700}
   button:disabled{opacity:.35;cursor:not-allowed}
   button:focus-visible,input:focus-visible{outline:3px solid #2dd4bf88;outline-offset:2px}
@@ -37,10 +37,10 @@
   a{color:var(--fri-teal-300)}
 
   /* ---- navigation rail ---- */
-  #rail{grid-row:1/3;display:flex;flex-direction:column;gap:6px;
-    padding:22px 16px 16px;border-right:1px solid var(--fri-line);
+  #rail{grid-row:1;overflow-y:auto;display:flex;flex-direction:column;gap:6px;
+    padding:18px 16px 12px;border-right:1px solid var(--fri-line);
     background:linear-gradient(180deg,#06121f88,#06121f44)}
-  .brand{display:flex;align-items:center;gap:12px;padding:0 6px 18px}
+  .brand{display:flex;align-items:center;gap:12px;padding:0 6px 12px}
   .mark{width:44px;height:44px;border-radius:13px;flex:none;display:grid;place-items:center;
     background:linear-gradient(145deg,var(--fri-teal-600),var(--fri-navy-800));
     border:1px solid #2dd4bf66;font-size:23px;font-weight:800;color:var(--fri-gold-300)}
@@ -48,7 +48,7 @@
   .brand h1 .gold{color:var(--fri-gold-400)}
   .brand .sub{color:var(--fri-muted);font-size:11.5px;margin-top:2px;line-height:1.35}
   .nav-btn{display:flex;align-items:center;gap:11px;width:100%;text-align:left;
-    background:transparent;color:var(--fri-muted);padding:12px 14px;
+    background:transparent;color:var(--fri-muted);padding:9px 14px;
     font-size:15px;border:1px solid transparent}
   .nav-btn svg{width:19px;height:19px;flex:none}
   .nav-btn:hover{background:#ffffff0d;color:var(--fri-text)}
@@ -58,7 +58,7 @@
   .nav-btn .lock{margin-left:auto;font-size:10px;font-weight:800;letter-spacing:.6px;
     color:var(--fri-faint);text-transform:uppercase}
   #rail-spacer{flex:1}
-  #account-chip{border:1px solid var(--fri-line);border-radius:var(--fri-radius);
+  #account-chip{display:none;border:1px solid var(--fri-line);border-radius:var(--fri-radius);
     background:var(--fri-card);padding:13px 14px}
   #account-chip .who{display:flex;align-items:center;gap:10px;min-width:0}
   #account-avatar{width:34px;height:34px;border-radius:50%;flex:none;display:grid;
@@ -71,14 +71,14 @@
     background:var(--fri-teal-600);color:#ecfdf5}
   #btn-chip-auth.ghost-mode{background:#ffffff10;color:var(--fri-text);
     border:1px solid #ffffff2a}
-  #rail-version{color:var(--fri-faint);font-size:11px;line-height:1.5;
-    padding:10px 6px 0}
+  #rail-version{color:var(--fri-faint);font-size:10.5px;line-height:1.35;
+    padding:6px 6px 0}
   .badge{display:inline-block;background:#134e4a99;color:var(--fri-teal-300);
     border:1px solid #2dd4bf55;border-radius:999px;padding:4px 10px;
     font-size:10px;font-weight:700;letter-spacing:.8px;margin-top:6px}
 
   /* ---- main views ---- */
-  main{padding:24px 30px 16px;overflow-y:auto;scrollbar-gutter:stable;min-height:0}
+  main{padding:18px 30px 24px;overflow-y:auto;scrollbar-gutter:stable;min-height:0}
   .view{display:none;flex-direction:column;gap:14px;max-width:860px}
   .view.active{display:flex}
   .view h2{margin:0;font-size:24px;letter-spacing:.3px}
@@ -104,7 +104,7 @@
     letter-spacing:.6px;color:var(--fri-faint);text-transform:uppercase}
   .realm{cursor:pointer}.realm:hover{border-color:#e3b34166}.realm.dim{opacity:.62}
   .realm:not(.active){padding:12px 0;display:flex;justify-content:center}
-  .realm:not(.active) p,.realm:not(.active) .rate{display:none}
+  .realm:not(.active) p,.realm:not(.active) .rate,.realm:not(.active) .realm-live{display:none}
   .realm:not(.active) h3{writing-mode:vertical-rl;transform:rotate(180deg);
     letter-spacing:2px;text-transform:uppercase;font-size:13px;color:var(--fri-muted)}
   .realm:not(.active):hover h3{color:var(--fri-text)}
@@ -331,6 +331,58 @@
 }
   /* market-ui:end */
 
+
+  /* ---- redesign shell: top bar, realm status, tools/support ---- */
+  #topbar{position:sticky;top:-18px;z-index:5;display:flex;align-items:center;gap:12px;
+    padding:14px 0 12px;margin-bottom:14px;background:linear-gradient(180deg,#0a1e33f2,#0a1e33cc);
+    border-bottom:1px solid var(--fri-line);backdrop-filter:blur(10px)}
+  #topbar .spacer{flex:1}.top-pill{border:1px solid var(--fri-line);border-radius:999px;
+    padding:7px 12px;color:var(--fri-muted);font-size:12.5px;background:#ffffff08;white-space:nowrap}
+  .top-pill b{color:var(--fri-text)} #nav-account{background:#ffffff10;color:var(--fri-text);
+    border:1px solid #ffffff2a;padding:9px 15px;font-size:13.5px}
+  #nav-account.active{border-color:var(--fri-teal-400);color:var(--fri-teal-300)}
+  .realm-status{border:1px solid var(--fri-line);border-radius:var(--fri-radius);
+    background:var(--fri-card);padding:12px 14px}
+  .realm-status h3{margin:0 0 9px;font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:var(--fri-faint)}
+  .realm-row{display:flex;align-items:center;gap:8px;width:100%;background:transparent;color:var(--fri-muted);
+    padding:5px 4px;font-size:13.5px;text-align:left;border-radius:8px}
+  .realm-row:hover{background:#ffffff0d;color:var(--fri-text)}
+  .realm-row.selected{color:var(--fri-text);font-weight:800}
+  .realm-row .count{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--fri-faint)}
+  .status-dot{width:9px;height:9px;border-radius:50%;flex:none;background:#64748b}
+  .status-dot.online{background:var(--fri-teal-400);box-shadow:0 0 10px #2dd4bf88}
+  .status-dot.offline{background:#f87171}.status-dot.unknown{background:#e3b341}
+  .rail-play{margin-top:2px}.rail-play #btn-play{padding:17px 18px;font-size:19px}
+  .rail-play #play-reason{text-align:left}
+  .rail-play #btn-retry{width:100%;margin-top:8px;padding:12px}
+  .language-row{display:flex;align-items:center;gap:8px;color:var(--fri-faint);font-size:12px;padding:8px 6px 0}
+  .language-row select{margin-left:auto;background:#06121f;color:var(--fri-text);border:1px solid var(--fri-line);
+    border-radius:8px;padding:6px 8px;font:inherit}
+  .realm .realm-live{display:block;margin-top:8px;font-size:12px;font-weight:800;color:var(--fri-muted)}
+  .realm[data-realm="pure"].active{border-color:#e3b34199}
+  .realm[data-realm="swift"].active{border-color:#2dd4bf99;background:linear-gradient(160deg,#2dd4bf1f,#ffffff08)}
+  .realm[data-realm="storm"].active{border-color:#38bdf899;background:linear-gradient(160deg,#38bdf81f,#ffffff08)}
+  .play-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .mini-news{display:grid;gap:10px}.mini-news article{border-top:1px solid var(--fri-line);padding-top:10px}
+  .mini-news article:first-child{border-top:0;padding-top:0}.mini-news h4{margin:2px 0 4px;font-size:14px}
+  .mini-news p{margin:0}.filter-row{display:flex;gap:8px;flex-wrap:wrap}
+  .filter-row button{background:#ffffff10;color:var(--fri-muted);border:1px solid var(--fri-line);padding:9px 14px}
+  .filter-row button[aria-pressed="true"]{color:var(--fri-teal-300);border-color:var(--fri-teal-400)}
+  .char .char-play{margin-top:11px;padding:9px 14px;background:var(--fri-teal-600);color:#ecfdf5}
+  .tool-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+  .tool-grid .panel{display:flex;flex-direction:column;gap:8px}.tool-grid .ghost{margin-top:auto;align-self:flex-start}
+  details.faq{border-top:1px solid var(--fri-line);padding:12px 0}details.faq:first-of-type{border-top:0}
+  details.faq summary{cursor:pointer;font-weight:800}details.faq p{color:var(--fri-muted);line-height:1.6}
+  .service-row{display:flex;gap:9px;align-items:center;padding:8px 0;border-top:1px solid var(--fri-line);color:var(--fri-muted)}
+  .service-row:first-child{border-top:0}.service-row b{color:var(--fri-text)}.service-row span:last-child{margin-left:auto}
+  .setting-row{display:flex;align-items:center;gap:14px;padding:13px 0;border-top:1px solid var(--fri-line)}
+  .setting-row:first-child{border-top:0}.setting-row div{flex:1}.setting-row p{margin:3px 0 0}
+  .setting-row select{background:#06121f;color:var(--fri-text);border:1px solid var(--fri-line);border-radius:9px;padding:9px;font:inherit}
+  body.reduce-motion *,body.reduce-motion *::before,body.reduce-motion *::after{animation:none!important;transition:none!important}
+  @media (max-width:900px){.realm-status h3,.realm-row .realm-name,.realm-row .count,.language-row{display:none}
+    .realm-row{justify-content:center}.rail-play #btn-play{font-size:15px;padding:15px 4px}
+    .rail-play #play-reason{display:none}.top-pill.credits{display:none}.play-grid{grid-template-columns:1fr}}
+
   /* ---- news / devlog view ---- */
   .news-list{display:flex;flex-direction:column;gap:12px}
   .news-item{background:var(--fri-card);border:1px solid var(--fri-line);
@@ -389,7 +441,7 @@
   <div class="brand">
     <div class="mark" aria-hidden="true">F</div>
     <div>
-      <h1>Friheim <span class="gold">Pure</span></h1>
+      <h1>Friheim<span class="gold">◆</span></h1>
       <div class="sub" data-i18n="tagline">Free Renewal, no pay-to-win.</div>
     </div>
   </div>
@@ -401,17 +453,31 @@
     <span class="nav-label" data-i18n="navNews">News</span></button>
   <button class="nav-btn" id="nav-panel" type="button" onclick="showView('panel')">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18M8 16h5"/></svg>
-    <span class="nav-label" data-i18n="navPanel">Panel</span><span class="lock" id="panel-lock" data-i18n="signInFirst">Sign in</span></button>
+    <span class="nav-label" data-i18n="navPanel">Characters</span><span class="lock" id="panel-lock" data-i18n="signInFirst">Sign in</span></button>
   <button class="nav-btn" id="nav-auction" type="button" onclick="showView('auction')">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4l6 6M12.5 5.5l6 6M11 7l6 6-2.5 2.5-6-6z"/><path d="M8.5 12.5L4 17M3 21h8"/></svg>
     <span class="nav-label" data-i18n="navAuction">Auction House</span><span class="lock" id="ah-lock" data-i18n="signInFirst">Sign in</span></button>
-  <button class="nav-btn" id="nav-account" type="button" onclick="showView('account')">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6"/></svg>
-    <span class="nav-label" data-i18n="account">Account</span></button>
+  <button class="nav-btn" id="nav-tools" type="button" onclick="showView('tools')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4.5 4.5 0 0 0-6 6L3 18l3 3 5.7-5.7a4.5 4.5 0 0 0 6-6L14 13l-3-3z"/></svg>
+    <span class="nav-label" data-i18n="navTools">Tools</span></button>
   <button class="nav-btn" id="nav-settings" type="button" onclick="showView('settings')">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg>
     <span class="nav-label" data-i18n="settings">Settings</span></button>
+  <button class="nav-btn" id="nav-support" type="button" onclick="showView('support')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2A2.6 2.6 0 1 1 12 12.4V14M12 17.2v.1"/></svg>
+    <span class="nav-label" data-i18n="navSupport">Support</span></button>
   <div id="rail-spacer"></div>
+  <section class="realm-status" aria-labelledby="realm-status-title">
+    <h3 id="realm-status-title" data-i18n="realmStatus">Realm status</h3>
+    <div id="realm-status-list" role="status"><p class="empty" data-i18n="statusChecking">Checking…</p></div>
+  </section>
+  <div class="rail-play">
+    <button id="btn-play" onclick="playGame()" disabled aria-describedby="play-reason">
+      <svg class="icon-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M8 5v14l11-7z"/></svg>
+      <span id="play-label" data-i18n="play">Play</span></button>
+    <div id="play-reason" role="status">Checking updates before Play is available.</div>
+    <button id="btn-retry" onclick="startFlow(true)" data-i18n="retry">Try again</button>
+  </div>
   <div id="account-chip">
     <div class="who">
       <div id="account-avatar" aria-hidden="true">?</div>
@@ -422,6 +488,9 @@
     </div>
     <button id="btn-chip-auth" type="button" onclick="chipAuth()" data-i18n="signIn">Sign in</button>
   </div>
+  <div class="language-row"><span data-i18n="language">Language</span>
+    <select id="language-select" aria-label="Language" onchange="setLanguage(this.value)">
+      <option value="en" selected>English</option></select></div>
   <div id="rail-version">
     <span id="launcher-version" role="status">Launcher auto-update checks on every start.</span><br>
     <span class="badge" data-i18n="badge">LOCAL PATCH SERVER · TEST</span>
@@ -429,6 +498,14 @@
 </nav>
 
 <main>
+  <header id="topbar" aria-label="Account and session">
+    <span class="top-pill" id="top-account">Not signed in</span>
+    <span class="top-pill credits" title="Earned through gameplay; never sold for power">Earned credits <b id="top-earned-credits">Not live yet</b></span>
+    <span class="top-pill credits" title="Cosmetics only; separate from earned credits">Cosmetic credits <b id="top-cosmetic-credits">Not live yet</b></span>
+    <span class="spacer"></span>
+    <span class="top-pill" id="top-session">Session: checking…</span>
+    <button id="nav-account" type="button" onclick="showView('account')">Account</button>
+  </header>
   <!-- Play view -->
   <section class="view active" id="view-play" aria-labelledby="play-title">
     <h2 id="play-title">Midgard Pure</h2>
@@ -459,6 +536,18 @@
       <div class="bar indet" id="bar"><i id="bar-fill"></i></div>
       <div id="log"></div>
     </section>
+    <div class="play-grid">
+      <section class="panel" aria-labelledby="continue-title">
+        <h3 id="continue-title">Continue</h3>
+        <div id="continue-character"><p class="empty">Sign in to see your characters for the selected realm. New here? Choose a realm, press Play, then create your character in the client.</p></div>
+        <p><button class="ghost" type="button" onclick="showView('panel')">Characters</button></p>
+      </section>
+      <section class="panel" aria-labelledby="latest-news-title">
+        <h3 id="latest-news-title">Latest news</h3>
+        <div class="mini-news" id="latest-news"><p class="empty">Loading news…</p></div>
+        <p><button class="ghost" type="button" onclick="showView('news')">All news</button></p>
+      </section>
+    </div>
     <section class="panel" id="notes">
       <h3 data-i18n="expectTitle">What to expect</h3>
       <p data-i18n-html="expectHtml">Auction House instead of alt-vending, a teleporter to cities and unlocked dungeon entrances, and shop credits earned by playing — never bought with power. Gentle anti-abuse, with warnings before any sanction.</p>
@@ -477,13 +566,18 @@
 
   <!-- Panel view -->
   <section class="view" id="view-panel" aria-labelledby="panel-title">
-    <h2 id="panel-title" data-i18n="navPanel">Panel</h2>
+    <h2 id="panel-title" data-i18n="navPanel">Characters</h2>
     <p class="lede" data-i18n="panelLede">Your characters, weekly allowance and the Auction House — the same account as the game.</p>
     <section class="panel" id="panel-locked">
       <h3 data-i18n="panelLockedTitle">Sign in to see your panel</h3>
       <p data-i18n="panelLockedBody">Characters, allowance and Auction House live behind your Friheim account. One account for launcher, panel and game.</p>
       <p><button class="ghost" type="button" onclick="showView('account')" data-i18n="goSignIn">Go to sign in</button></p>
     </section>
+    <div class="filter-row" role="group" aria-label="Character realm">
+      <button type="button" data-char-realm="pure" onclick="selectCharacterRealm('pure')">Pure</button>
+      <button type="button" data-char-realm="swift" onclick="selectCharacterRealm('swift')">Swift</button>
+      <button type="button" data-char-realm="storm" onclick="selectCharacterRealm('storm')">Storm</button>
+    </div>
     <div id="panel-content" style="display:none;flex-direction:column;gap:14px">
       <section class="panel">
         <h3 data-i18n="panelCharacters">Characters</h3>
@@ -575,7 +669,7 @@
       </dl>
       <div class="feedback ok show" id="signedin-feedback"></div>
       <p style="margin-top:14px">
-        <button class="ghost" type="button" onclick="showView('panel')" data-i18n="openPanel">Open panel</button>
+        <button class="ghost" type="button" onclick="showView('panel')" data-i18n="openPanel">Characters</button>
         <button class="ghost" id="btn-auth-logout" type="button" onclick="authLogout()" data-i18n="signOut">Sign out</button>
       </p>
     </section>
@@ -592,23 +686,58 @@
       <p data-i18n-html="settingsHtml">On opening, the launcher checks the patch server’s signed manifest, applies Friheim patches and downloads any missing client and data. While idle it checks for new patches every 30 seconds, pausing during play and backing off when offline. The launcher also updates itself from a signed release manifest, with rollback if the new version fails to start.</p>
       <p data-i18n-html="officialDataHtml">Official game data is never hosted by Friheim — it is obtained from the official/archived source named in the manifest and verified by SHA-256 before installing.</p>
       <p data-i18n-html="configHtml">Configuration: <code>rpatchur.yml</code> in the launcher data folder.</p>
+      <div class="setting-row"><div><b>Language</b><p>English is active now; the selector is ready for complete translations.</p></div>
+        <select id="settings-language" aria-label="Settings language" onchange="setLanguage(this.value)"><option value="en" selected>English</option></select></div>
+      <div class="setting-row"><div><b>Interface scale</b><p>Saved on this device.</p></div>
+        <select id="ui-scale" aria-label="Interface scale" onchange="setUiScale(this.value)">
+          <option value="90">90%</option><option value="100" selected>100%</option>
+          <option value="110">110%</option><option value="130">130%</option></select></div>
+      <div class="setting-row"><div><b>Reduce motion</b><p>Stops launcher animations and transitions.</p></div>
+        <input id="reduce-motion" type="checkbox" onchange="setReduceMotion(this.checked)" aria-label="Reduce motion"></div>
       <p>
         <button class="ghost" onclick="repair()" data-i18n="repair">Repair / reinstall</button>
         <button class="ghost" onclick="toggleLog()" data-i18n="showLog">Show log</button>
       </p>
     </section>
   </section>
+
+  <!-- Tools view -->
+  <section class="view" id="view-tools" aria-labelledby="tools-title">
+    <h2 id="tools-title">Tools</h2>
+    <p class="lede">Verify the installation, inspect logs and prepare a redacted diagnostic report. Nothing here changes your account or characters.</p>
+    <div class="tool-grid">
+      <section class="panel"><h3>Game files</h3>
+        <p>Re-check the signed manifest, patches, client and official data by SHA-256. Missing or damaged files are repaired through the normal update flow.</p>
+        <button class="ghost" type="button" onclick="repair()">Verify / repair</button></section>
+      <section class="panel"><h3>Logs</h3>
+        <p>Show the launcher update log on the Play page. Passwords and session tokens are never written to it.</p>
+        <button class="ghost" type="button" onclick="toggleLog()">Show log</button></section>
+      <section class="panel"><h3>Diagnostics</h3>
+        <p id="tools-versions">Launcher version checking…</p>
+        <p>Copy a short report with launcher version, selected realm, patch phase and realm status. It contains no password, token or email.</p>
+        <button class="ghost" type="button" onclick="copyDiagnostics()">Copy diagnostics</button></section>
+      <section class="panel"><h3>Account tools</h3>
+        <p>Sign in, create the one global Friheim account, or sign out. Characters and economy stay separate per realm.</p>
+        <button class="ghost" type="button" onclick="showView('account')">Account</button></section>
+    </div>
+  </section>
+
+  <!-- Support view -->
+  <section class="view" id="view-support" aria-labelledby="support-title">
+    <h2 id="support-title">Support</h2>
+    <p class="lede">Service state first, then the short answers. If a realm is unavailable here, Play will say so instead of guessing.</p>
+    <section class="panel"><h3>Services</h3><div id="support-services" role="status"><p class="empty">Checking…</p></div>
+      <p><button class="ghost" type="button" onclick="refreshRealmStatus(true)">Refresh status</button>
+      <button class="ghost" type="button" onclick="copyDiagnostics()">Copy diagnostics</button></p></section>
+    <section class="panel"><h3>Quick answers</h3>
+      <details class="faq"><summary>Why can I not press Play?</summary><p>Play unlocks after the signed patch manifest, client and data verify. If the update fails, use Tools → Verify / repair and keep the diagnostic report.</p></details>
+      <details class="faq"><summary>Do I need a different account per realm?</summary><p>No. One global Friheim account works on Pure, Swift and Storm; characters, items and economy are separate in each realm.</p></details>
+      <details class="faq"><summary>Where do Auction House claims go?</summary><p>Bought items and sale proceeds wait in Claims and are collected in game with @ah claims. Selling and buy orders are also in game; the launcher covers browsing, zeny buying with an offline character, cancelling and history.</p></details>
+      <details class="faq"><summary>Can real money buy power?</summary><p>No. Earned credits come from gameplay. Cosmetic credits are separate and only for costumes without stats or slots.</p></details>
+    </section>
+  </section>
 </main>
 
-<footer class="actions" aria-label="Launcher actions">
-  <div class="play-wrap">
-    <button id="btn-play" onclick="playGame()" disabled aria-describedby="play-reason">
-      <svg class="icon-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M8 5v14l11-7z"/></svg>
-      <span data-i18n="play">Play</span></button>
-    <div id="play-reason" role="status">Checking updates before Play is available.</div>
-  </div>
-  <button id="btn-retry" onclick="startFlow(true)" data-i18n="retry">Try again</button>
-</footer>
 <div id="toast" role="status" aria-live="polite"></div>
 <script>
   /* i18n: English is the source locale. Add locales as sibling objects
@@ -617,7 +746,7 @@
   var STRINGS={en:{
     tagline:'Free Renewal, no pay-to-win.',
     badge:'LOCAL PATCH SERVER \u00b7 TEST',
-    navPlay:'Play', navNews:'News', navPanel:'Panel', signInFirst:'Sign in',
+    navPlay:'Play', navNews:'News', navPanel:'Characters', navTools:'Tools', navSupport:'Support', realmStatus:'Realm status', statusChecking:'Checking\u2026', language:'Language', signInFirst:'Sign in',
     newsTitle:'News & Devlog',
     newsLede:'Development news from the Friheim team \u2014 what changed, what is being tested and what comes next.',
     newsLoading:'Loading news\u2026', newsRefresh:'Refresh news',
@@ -668,7 +797,7 @@
     panelLede:'Your characters, weekly allowance and the Auction House \u2014 the same account as the game.',
     panelLockedTitle:'Sign in to see your panel',
     panelLockedBody:'Characters, allowance and Auction House live behind your Friheim account. One account for launcher, panel and game.',
-    goSignIn:'Go to sign in', openPanel:'Open panel',
+    goSignIn:'Go to sign in', openPanel:'Characters',
     panelCharacters:'Characters', panelAllowance:'Weekly allowance',
     panelAh:'Auction House', panelRefresh:'Refresh panel', panelLoading:'Loading\u2026',
     panelNoCharacters:'No characters yet. Press Play and create your first one.',
@@ -749,7 +878,7 @@
   var currentView='play';
   function showView(name){
     currentView=name;
-    ['play','news','panel','auction','account','settings'].forEach(function(v){
+    ['play','news','panel','auction','tools','settings','support','account'].forEach(function(v){
       el('view-'+v).classList.toggle('active',v===name);
       var nav=el('nav-'+v);
       nav.classList.toggle('active',v===name);
@@ -759,6 +888,7 @@
     if(name==='news')refreshNews(false);
     if(name==='panel'&&signedInUser)refreshPanel();
     if(name==='auction'&&signedInUser)ahEnter();
+    if(name==='support'||name==='tools')refreshRealmStatus(false);
     if(name==='account'&&!signedInUser)setTimeout(function(){el('auth-username').focus()},60);
   }
   function toggleSettings(){showView('settings')}
@@ -928,6 +1058,103 @@
   function realmKey(ev,id){
     if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();selectRealm(id);}
   }
+
+  var realmStatusById={}, realmStatusBusy=false, realmStatusLoadedAt=0;
+  var realmNames={pure:'Pure',swift:'Swift',storm:'Storm'};
+  function realmStatusText(st){
+    if(!st)return 'Unavailable';
+    if(st.error)return 'Unavailable';
+    return st.online?'Online':'Offline';
+  }
+  function renderRealmStatus(){
+    var ids=['pure','swift','storm'];
+    el('realm-status-list').innerHTML=ids.map(function(id){
+      var st=realmStatusById[id];
+      var cls=!st||st.error?'unknown':(st.online?'online':'offline');
+      var count=st&&typeof st.playersOnline==='number'?String(st.playersOnline):'—';
+      return '<button type="button" class="realm-row'+(id===currentRealm?' selected':'')
+        +'" onclick="selectRealm(\''+id+'\')" aria-label="'+realmNames[id]+' '+realmStatusText(st)+'">'
+        +'<span class="status-dot '+cls+'" aria-hidden="true"></span>'
+        +'<span class="realm-name">'+realmNames[id]+'</span>'
+        +'<span class="count" title="Players online">'+count+'</span></button>';
+    }).join('');
+    el('support-services').innerHTML=ids.map(function(id){
+      var st=realmStatusById[id];
+      var cls=!st||st.error?'unknown':(st.online?'online':'offline');
+      var detail=st&&!st.error
+        ? realmStatusText(st)+(typeof st.playersOnline==='number'?' · '+st.playersOnline+' online':'')
+          +(st.checkedAtUnix?' · checked '+new Date(st.checkedAtUnix*1000).toLocaleTimeString():'')
+        : 'Unavailable — last check failed';
+      return '<div class="service-row"><span class="status-dot '+cls+'"></span><b>'
+        +realmNames[id]+'</b><span>'+esc(detail)+'</span></div>';
+    }).join('')+'<div class="service-row"><span class="status-dot unknown"></span><b>Patch</b><span>'
+      +esc(phase==='ready'?'Verified ready':phase)+'</span></div>';
+    document.querySelectorAll('.realm').forEach(function(card){
+      var st=realmStatusById[card.dataset.realm];
+      var live=card.querySelector('.realm-live');
+      if(!live){live=document.createElement('span');live.className='realm-live';card.appendChild(live);}
+      live.textContent=realmStatusText(st)
+        +(st&&typeof st.playersOnline==='number'?' · '+st.playersOnline+' online':'');
+    });
+  }
+  function refreshRealmStatus(force){
+    if(realmStatusBusy||(!force&&Date.now()-realmStatusLoadedAt<30000))return;
+    realmStatusBusy=true;
+    external.invoke('realm_status_data');
+  }
+  function friheimRealmStatus(d){
+    realmStatusBusy=false;realmStatusLoadedAt=Date.now();
+    realmStatusById={};
+    ((d&&d.realms)||[]).forEach(function(st){if(st&&st.id)realmStatusById[st.id]=st;});
+    renderRealmStatus();
+  }
+  function selectCharacterRealm(id){
+    document.querySelectorAll('[data-char-realm]').forEach(function(b){
+      b.setAttribute('aria-pressed',b.dataset.charRealm===id?'true':'false');});
+    if(id!==currentRealm)selectRealm(id);
+    setTimeout(function(){if(signedInUser)refreshPanel();},350);
+  }
+  function copyDiagnostics(){
+    var lines=['Friheim launcher diagnostics',
+      'Version: '+(el('launcher-version').textContent||'unknown'),
+      'Realm: '+currentRealm,'Patch phase: '+phase,
+      'Signed in: '+(signedInUser?'yes':'no')];
+    ['pure','swift','storm'].forEach(function(id){
+      var st=realmStatusById[id];
+      lines.push(realmNames[id]+': '+realmStatusText(st)
+        +(st&&typeof st.playersOnline==='number'?' ('+st.playersOnline+' online)':''));});
+    var text=lines.join('\n');
+    function done(){toast('ok','Diagnostics copied.');}
+    if(navigator.clipboard&&navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(done,function(){fallback();});
+    }else fallback();
+    function fallback(){
+      var ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);
+      ta.select();try{document.execCommand('copy');done();}catch(e){toast('err','Could not copy diagnostics.');}
+      ta.remove();
+    }
+  }
+  function setLanguage(value){
+    el('language-select').value=value;el('settings-language').value=value;
+    try{localStorage.setItem('friheim-language',value);}catch(e){}
+  }
+  function setUiScale(value){
+    document.documentElement.style.fontSize=(16*Number(value)/100)+'px';
+    try{localStorage.setItem('friheim-ui-scale',value);}catch(e){}
+  }
+  function setReduceMotion(on){
+    document.body.classList.toggle('reduce-motion',!!on);
+    try{localStorage.setItem('friheim-reduce-motion',on?'1':'0');}catch(e){}
+  }
+  function loadLauncherSettings(){
+    try{
+      var scale=localStorage.getItem('friheim-ui-scale')||'100';
+      el('ui-scale').value=scale;setUiScale(scale);
+      var motion=localStorage.getItem('friheim-reduce-motion')==='1';
+      el('reduce-motion').checked=motion;setReduceMotion(motion);
+      setLanguage(localStorage.getItem('friheim-language')||'en');
+    }catch(e){}
+  }
   function renderRealms(list,selected){
     if(!list||!list.length)return;
     var box=el('realms');box.innerHTML='';
@@ -946,8 +1173,11 @@
       var p=document.createElement('p');
       if(realmDesc[r.id])p.setAttribute('data-i18n',realmDesc[r.id]);
       p.textContent=S[realmDesc[r.id]]||'';
-      card.appendChild(p);box.appendChild(card);
+      card.appendChild(p);
+      var live=document.createElement('span');live.className='realm-live';card.appendChild(live);
+      box.appendChild(card);
     });
+    renderRealmStatus();
   }
   function friheimStatus(s){
     if(s.realm){
@@ -961,7 +1191,12 @@
       renderRealms(s.realms,s.realm);
       if(s.realmName)el('play-title').textContent=s.realmName;
     }
-    if(s.launcherVersion)el('launcher-version').textContent=S.launcherVersion(s.launcherVersion,s.launcherUpdate);
+    if(s.launcherVersion){var versionText=S.launcherVersion(s.launcherVersion,s.launcherUpdate);
+      el('launcher-version').textContent=versionText;el('tools-versions').textContent=versionText;}
+    el('play-label').textContent='Play '+(realmNames[s.realm]||'');
+    document.querySelectorAll('[data-char-realm]').forEach(function(b){
+      b.setAttribute('aria-pressed',b.dataset.charRealm===s.realm?'true':'false');});
+    refreshRealmStatus(false);
     if(phase==='patching'||phase==='downloading')return;
     var ready=s.dataExists&&s.clientExists;
     el('btn-play').disabled=!ready||gameRunning;
@@ -1157,6 +1392,9 @@
       el('panel-locked').style.display='block';
       el('panel-content').style.display='none';
     }
+    el('top-account').textContent=signedInUser?('Account: '+signedInUser):'Not signed in';
+    el('top-session').textContent='Session: '+(signedInUser?'signed in':'signed out');
+    el('nav-account').textContent=signedInUser?'Account':'Sign in';
     el('play-reason').textContent=playReason();
   }
   function friheimAuth(s){
@@ -1174,7 +1412,7 @@
       el('signedin-feedback').innerHTML=ICON_OK+'<span>'+esc(S.welcomeBack(s.username))+'</span>';
       if(fresh){
         toast('ok',S.welcomeBack(s.username));
-        showView('panel');
+        showView('play');
       }
     }else{
       var hadUser=!!signedInUser;
@@ -1215,10 +1453,14 @@
     newsBusy=false;
     var items=(d&&!d.error&&Array.isArray(d.items))?d.items:null;
     if(items===null){
-      el('news-list').innerHTML='<p class="news-state">'+esc(S.newsUnavailable)+'</p>';
+      el('news-list').innerHTML='<p class="news-state">'+esc(S.newsUnavailable)+'</p>';el('latest-news').innerHTML='<p class="empty">'+esc(S.newsUnavailable)+'</p>';
       return;
     }
     newsLoaded=true;
+    el('latest-news').innerHTML=items.slice(0,2).map(function(n){
+      return '<article><span class="news-date">'+esc(n.date||'')+'</span><h4>'+esc(n.title)+'</h4>'
+        +(n.body?'<p>'+esc(n.body.slice(0,180))+'</p>':'')+'</article>';}).join('')
+      ||'<p class="empty">'+esc(S.newsEmpty)+'</p>';
     if(items.length===0){
       el('news-list').innerHTML='<p class="news-state">'+esc(S.newsEmpty)+'</p>';
       return;
@@ -1255,16 +1497,20 @@
     }
     var chars=(d.characters&&d.characters.characters)||[];
     if(chars.length===0){
-      el('panel-characters').innerHTML='<p class="empty">'+esc(S.panelNoCharacters)+'</p>';
+      el('panel-characters').innerHTML='<p class="empty">'+esc(S.panelNoCharacters)+'</p>';el('continue-character').innerHTML='<p class="empty">'+esc(S.panelNoCharacters)+'</p>';
     }else{
       el('panel-characters').innerHTML=chars.map(function(c){
         return '<div class="char"><b>'+esc(c.name)+'</b>'
           +(c.online?' <span class="online">\u25cf</span>':'')
           +'<div class="meta">'+esc(S.baseJob(c.baseLevel,c.jobLevel))
+          +(c.classId?' · Class '+esc(c.classId):'')
           +(c.online?'<br><span class="online">'+esc(S.onlineNow)+'</span>'
                      :(c.map?'<br>'+esc(S.lastMap(c.map)):''))
-          +'</div></div>';
+          +'</div><button type="button" class="char-play" onclick="showView(\'play\')">Play '+(realmNames[currentRealm]||'')+'</button></div>';
       }).join('');
+      var first=chars[0];
+      el('continue-character').innerHTML='<p><b>'+esc(first.name)+'</b> · '+esc(S.baseJob(first.baseLevel,first.jobLevel))
+        +(first.map?'<br>'+esc(S.lastMap(first.map)):'')+'</p>';
     }
     var cr=d.credits||{};
     var al=cr.allowance||{manualsPerWeek:4,manualsUsed:0,gumsPerWeek:2,gumsUsed:0};
@@ -1272,6 +1518,8 @@
       meter(S.manuals,al.manualsUsed||0,al.manualsPerWeek||4)
       +meter(S.gums,al.gumsUsed||0,al.gumsPerWeek||2)
       +'<p class="empty">'+esc(cr.credits==null?S.creditsSoon:String(cr.credits))+'</p>';
+    el('top-earned-credits').textContent=cr.earnedCredits==null?'Not live yet':String(cr.earnedCredits);
+    el('top-cosmetic-credits').textContent=cr.cosmeticCredits==null?'Not live yet':String(cr.cosmeticCredits);
     el('panel-ah').textContent=S.ahPanel;
   }
 
@@ -2216,8 +2464,9 @@
 
   /* Automatic flow: opening the launcher is enough. No Setup button. */
   window.addEventListener('load',function(){
-    renderAccount();
+    loadLauncherSettings();renderAccount();renderRealmStatus();refreshRealmStatus(true);refreshNews(false);
     external.invoke('auth_status');
+    setInterval(function(){refreshRealmStatus(false);},60000);
     setTimeout(startFlow,250);
   });
 </script>

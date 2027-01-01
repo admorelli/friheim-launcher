@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2027-01-01
+### Changed
+- Launcher redesign: permanent sidebar (Play, News, Characters,
+  Auction House, Tools, Settings, Support), realm status with
+  players online from each realm API, prominent gold Play in the
+  sidebar for the selected realm, account/credits top bar (earned
+  and cosmetic credits separate and honestly "not live yet" until
+  issuance exists), Continue + latest news on Play, character cards
+  grouped by realm with Play, Tools (verify/repair, logs, redacted
+  diagnostics) and Support (service status, quick answers).
+  Settings gain language (English active), interface scale and
+  reduce-motion, saved on the device. Friheim navy/teal/gold
+  identity throughout; login, patch, ticket Play and the fullscreen
+  Auction House flows are unchanged.
+
 ## [0.4.14] - 2026-12-30
 ### Added
 - Full-screen Auction House in the launcher, rendering the shared

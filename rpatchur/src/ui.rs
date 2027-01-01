@@ -2,16 +2,14 @@ use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::thread;
 use std::sync::{Arc, Mutex};
+use std::thread;
 
 use crate::auth;
 use crate::messages;
 use crate::patcher::config::{resolve_gateway, GatewayConfiguration, RealmConfiguration};
 use crate::patcher::{get_patcher_name, PatcherCommand, PatcherConfiguration};
-use crate::process::{
-    clear_game_pid, executable_dir, spawn_executable_in_env, start_executable,
-};
+use crate::process::{clear_game_pid, executable_dir, spawn_executable_in_env, start_executable};
 use anyhow::{Context, Result};
 use serde::Deserialize;
 use serde_json::Value;
@@ -35,8 +33,7 @@ const FRIHEIM_INDEX_HTML: &str = include_str!("../assets/friheim-index.html");
 /// taskbar always carry the brand even before the Flatpak desktop icon
 /// is refreshed. Raw RGBA generated from assets/friheim-icon*-256.png.
 const FRIHEIM_ICON_RGBA: &[u8] = include_bytes!("../../assets/friheim-icon-256.rgba");
-const FRIHEIM_ICON_LIGHT_RGBA: &[u8] =
-    include_bytes!("../../assets/friheim-icon-light-256.rgba");
+const FRIHEIM_ICON_LIGHT_RGBA: &[u8] = include_bytes!("../../assets/friheim-icon-light-256.rgba");
 
 fn friheim_window_icon() -> Option<Icon> {
     // Light variant when the desktop prefers a light theme.
@@ -91,10 +88,9 @@ impl UiController {
                     nb_downloaded, nb_total, bytes_per_sec
                 )
             }
-            PatchingStatus::InstallationInProgress(nb_installed, nb_total) => format!(
-                "patchingStatusInstalling({}, {})",
-                nb_installed, nb_total
-            ),
+            PatchingStatus::InstallationInProgress(nb_installed, nb_total) => {
+                format!("patchingStatusInstalling({}, {})", nb_installed, nb_total)
+            }
             PatchingStatus::ManualPatchApplied(name) => {
                 format!("patchingStatusPatchApplied({})", js_string(&name))
             }
@@ -237,14 +233,14 @@ pub fn run_ui(
     // permanently visible Play footer. Older configs asked for
     // 780x640 and hid Play below the fold; clamp up and always allow
     // resizing so the native close button remains the only close.
-    let width = width.max(1120);
-    let height = height.max(720);
+    let width = width.max(1180);
+    let height = height.max(760);
     let _ = resizable;
     let window_builder = WindowBuilder::new()
         .with_title(title)
         .with_window_icon(friheim_window_icon())
         .with_inner_size(LogicalSize::new(width as f64, height as f64))
-        .with_min_inner_size(LogicalSize::new(880.0, 600.0))
+        .with_min_inner_size(LogicalSize::new(900.0, 620.0))
         .with_resizable(true);
     let window = window_builder
         .build(&event_loop)
@@ -347,6 +343,7 @@ fn handle_ipc(ctx: &UiContext, arg: &str) {
         "auth_logout" => handle_auth_logout(ctx),
         "panel_data" => handle_panel_data(ctx),
         "news_data" => handle_news_data(ctx),
+        "realm_status_data" => handle_realm_status_data(ctx),
         "play" => handle_play(ctx),
         "setup" => handle_setup(ctx),
         "exit" => handle_exit(ctx),
@@ -358,7 +355,6 @@ fn handle_ipc(ctx: &UiContext, arg: &str) {
         request => handle_json_request(ctx, request),
     }
 }
-
 
 /// Reports local install state to the embedded Friheim page.
 fn send_friheim_status(ctx: &UiContext) {
@@ -450,14 +446,7 @@ fn handle_play(ctx: &UiContext) {
         };
         match runtime.block_on(auth::game_ticket(&realm.id, &api_url)) {
             Ok((username, ticket)) => {
-                let client_exe = ctx
-                    .data
-                    .lock()
-                    .unwrap()
-                    .patcher_config
-                    .play
-                    .path
-                    .clone();
+                let client_exe = ctx.data.lock().unwrap().patcher_config.play.path.clone();
                 let ticket_path = executable_dir(&client_exe)
                     .unwrap_or_else(|| PathBuf::from("."))
                     .join(".friheim-ticket");
@@ -802,9 +791,27 @@ fn realm_list(ctx: &UiContext) -> Vec<crate::patcher::config::RealmConfiguration
         }
     };
     for fallback in [
-        realm("pure", "Midgard Pure", "3x EXP \u{b7} 2x drops \u{b7} 1x cards", &api_url, "127.0.0.1:6900"),
-        realm("swift", "Midgard Swift", "10x EXP \u{b7} 5x drops \u{b7} 3x cards", "http://127.0.0.1:18774", "127.0.0.1:26900"),
-        realm("storm", "Midgard Storm", "50x EXP \u{b7} 10x drops \u{b7} 5x cards", "http://127.0.0.1:18775", "127.0.0.1:36900"),
+        realm(
+            "pure",
+            "Midgard Pure",
+            "3x EXP \u{b7} 2x drops \u{b7} 1x cards",
+            &api_url,
+            "127.0.0.1:6900",
+        ),
+        realm(
+            "swift",
+            "Midgard Swift",
+            "10x EXP \u{b7} 5x drops \u{b7} 3x cards",
+            "http://127.0.0.1:18774",
+            "127.0.0.1:26900",
+        ),
+        realm(
+            "storm",
+            "Midgard Storm",
+            "50x EXP \u{b7} 10x drops \u{b7} 5x cards",
+            "http://127.0.0.1:18775",
+            "127.0.0.1:36900",
+        ),
     ] {
         if !realms.iter().any(|r| r.id == fallback.id) {
             realms.push(fallback);
@@ -866,7 +873,6 @@ fn handle_realm_select(ctx: &UiContext, parameters: Value) {
     handle_auth_status(ctx);
 }
 
-
 fn send_auth(ctx: &UiContext, username: Option<&str>, error: Option<&str>) {
     let payload = serde_json::json!({
         "username": username,
@@ -924,7 +930,11 @@ fn handle_auth_register(ctx: &UiContext, parameters: Value) {
     let params: AuthRegisterParameters = match serde_json::from_value(parameters) {
         Ok(params) => params,
         Err(_) => {
-            send_auth(ctx, None, Some("Registration failed. Check the form and try again."));
+            send_auth(
+                ctx,
+                None,
+                Some("Registration failed. Check the form and try again."),
+            );
             return;
         }
     };
@@ -1029,6 +1039,43 @@ fn handle_news_data(ctx: &UiContext) {
     });
 }
 
+/// Realm status for the sidebar/support page: one public
+/// `/api/status` read per configured realm, in parallel threads.
+/// A realm that does not answer is `error: unavailable`; the page
+/// must never present it as online.
+fn handle_realm_status_data(ctx: &UiContext) {
+    let realms = realm_list(ctx);
+    let ctx = ctx.clone();
+    thread::spawn(move || {
+        let mut handles = Vec::new();
+        for realm in realms {
+            handles.push(thread::spawn(move || {
+                let runtime = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build();
+                let status = runtime
+                    .ok()
+                    .and_then(|runtime| runtime.block_on(auth::realm_status(&realm.api_url)).ok());
+                match status {
+                    Some(mut value) => {
+                        value["id"] = serde_json::json!(realm.id);
+                        value
+                    }
+                    None => serde_json::json!({ "id": realm.id, "error": "unavailable" }),
+                }
+            }));
+        }
+        let realms: Vec<Value> = handles
+            .into_iter()
+            .filter_map(|handle| handle.join().ok())
+            .collect();
+        ctx.eval(&format!(
+            "friheimRealmStatus({})",
+            serde_json::json!({ "realms": realms })
+        ));
+    });
+}
+
 /// Auction House tab for the selected realm (Allan, 2026-12-27):
 /// full-screen shared Market UI (Browse, Sell/Publish preview,
 /// Buy Orders, My Listings, Claims, History, categories/detail) in the
@@ -1046,9 +1093,9 @@ fn handle_ah_data(ctx: &UiContext, parameters: Value) {
             .enable_all()
             .build()
         {
-            Ok(runtime) => runtime.block_on(crate::auction::ah_data(
-                &realm.id, &api_url, &tab, &params,
-            )),
+            Ok(runtime) => {
+                runtime.block_on(crate::auction::ah_data(&realm.id, &api_url, &tab, &params))
+            }
             Err(_) => serde_json::json!({ "error": "ah_unavailable", "tab": tab }),
         };
         ctx.eval(&format!("friheimAh({})", payload));
@@ -1073,7 +1120,10 @@ fn handle_ah_action(ctx: &UiContext, parameters: Value) {
             .build()
         {
             Ok(runtime) => runtime.block_on(crate::auction::ah_action(
-                &realm.id, &api_url, &action, &parameters,
+                &realm.id,
+                &api_url,
+                &action,
+                &parameters,
             )),
             Err(_) => serde_json::json!({
                 "ok": false,
@@ -1137,14 +1187,7 @@ fn start_game_client(
     realm: &RealmConfiguration,
     gateway: Option<&GatewayConfiguration>,
 ) -> bool {
-    let client_exe = ctx
-        .data
-        .lock()
-        .unwrap()
-        .patcher_config
-        .play
-        .path
-        .clone();
+    let client_exe = ctx.data.lock().unwrap().patcher_config.play.path.clone();
     if !Path::new(&client_exe).exists() {
         friheim_play_error(ctx, messages::CLIENT_NOT_INSTALLED);
         return false;
@@ -1176,7 +1219,10 @@ fn start_game_client(
         &env_refs,
     ) {
         Ok(Some(process)) => {
-            log::info!("Game client started (pid {:?}); launcher hidden", process.pid());
+            log::info!(
+                "Game client started (pid {:?}); launcher hidden",
+                process.pid()
+            );
             ctx.eval("friheimGameStarted()");
             let _ = ctx.proxy.send_event(UiEvent::GameStarted);
             // Waiter thread: owns the child, clears the self-update
@@ -1203,5 +1249,42 @@ fn start_game_client(
             friheim_play_error(ctx, &messages::could_not_start_client(e));
             false
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::FRIHEIM_INDEX_HTML;
+
+    #[test]
+    fn redesign_shell_has_plan_navigation_in_order() {
+        let mut last = 0;
+        for id in [
+            "nav-play",
+            "nav-news",
+            "nav-panel",
+            "nav-auction",
+            "nav-tools",
+            "nav-settings",
+            "nav-support",
+        ] {
+            let pos = FRIHEIM_INDEX_HTML
+                .find(&format!("id=\"{id}\""))
+                .unwrap_or_else(|| panic!("missing {id}"));
+            assert!(pos > last, "{id} out of order");
+            last = pos;
+        }
+        for marker in [
+            "id=\"realm-status-list\"",
+            "id=\"btn-play\"",
+            "id=\"view-tools\"",
+            "id=\"view-support\"",
+            "Earned credits",
+            "Cosmetic credits",
+            "Friheim<span class=\"gold\">◆</span>",
+        ] {
+            assert!(FRIHEIM_INDEX_HTML.contains(marker), "missing {marker}");
+        }
+        assert!(!FRIHEIM_INDEX_HTML.contains("MuhRO"));
     }
 }
