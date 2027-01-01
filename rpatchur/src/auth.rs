@@ -331,10 +331,21 @@ pub async fn realm_status(api_url: &str) -> Result<serde_json::Value> {
 }
 
 fn sanitize_realm_status(value: &serde_json::Value) -> serde_json::Value {
+    // Honest states only: a missing/non-boolean `online` stays null
+    // (unknown) instead of collapsing into a false "offline", a
+    // player count survives only for an online answer and never
+    // negative, and a non-positive check time is unknown.
+    let online = value["online"].as_bool();
+    let players_online = match online {
+        Some(true) => value["playersOnline"]
+            .as_i64()
+            .filter(|count| (0..=1_000_000).contains(count)),
+        _ => None,
+    };
     serde_json::json!({
-        "online": value["online"].as_bool().unwrap_or(false),
-        "playersOnline": value["playersOnline"].as_i64(),
-        "checkedAtUnix": value["checkedAtUnix"].as_i64(),
+        "online": online,
+        "playersOnline": players_online,
+        "checkedAtUnix": value["checkedAtUnix"].as_i64().filter(|at| *at > 0),
     })
 }
 
@@ -380,10 +391,21 @@ mod tests {
         assert_eq!(clean["online"], true);
         assert_eq!(clean["playersOnline"], 12);
         assert!(clean.get("databaseUrl").is_none());
-        assert_eq!(
-            sanitize_realm_status(&serde_json::json!({}))["online"],
-            false
-        );
+        // Missing online is unknown (null), never invented offline.
+        assert!(sanitize_realm_status(&serde_json::json!({}))["online"].is_null());
+        // A reported-offline realm carries no player count, even if
+        // the payload contradicts itself.
+        let offline = sanitize_realm_status(&serde_json::json!({
+            "online": false, "playersOnline": 12, "checkedAtUnix": 42
+        }));
+        assert_eq!(offline["online"], false);
+        assert!(offline["playersOnline"].is_null());
+        // Negative counts and non-positive check times are dropped.
+        let bogus = sanitize_realm_status(&serde_json::json!({
+            "online": true, "playersOnline": -3, "checkedAtUnix": 0
+        }));
+        assert!(bogus["playersOnline"].is_null());
+        assert!(bogus["checkedAtUnix"].is_null());
     }
 
     #[test]

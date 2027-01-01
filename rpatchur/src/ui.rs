@@ -1262,6 +1262,7 @@ mod tests {
         for id in [
             "nav-play",
             "nav-news",
+            "nav-calendar",
             "nav-panel",
             "nav-auction",
             "nav-tools",
@@ -1281,6 +1282,14 @@ mod tests {
             "id=\"view-support\"",
             "Earned credits",
             "Cosmetic credits",
+            "id=\"view-calendar\"",
+            "Weekly calendar",
+            "var WEEKLY_EVENTS=[",
+            "Europe/Lisbon",
+            "planned weekly rhythm",
+            "function nextWeeklyWindow(parts)",
+            "Reported offline",
+            "stale check",
             "Friheim<span class=\"gold\">◆</span>",
         ] {
             assert!(FRIHEIM_INDEX_HTML.contains(marker), "missing {marker}");

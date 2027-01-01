@@ -383,6 +383,26 @@
     .realm-row{justify-content:center}.rail-play #btn-play{font-size:11px;padding:13px 1px}.rail-play .icon-play{display:none}#rail{padding-left:10px;padding-right:10px}
     .rail-play #play-reason{display:none}.top-pill.credits{display:none}.play-grid{grid-template-columns:1fr}}
 
+  /* ---- weekly calendar (growth) ---- */
+  .week-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+  .week-day{border:1px solid var(--fri-line);border-radius:var(--fri-radius);
+    background:var(--fri-card);padding:14px 16px}
+  .week-day.today{border-color:#e3b34188;background:linear-gradient(160deg,#e3b34114,#ffffff08)}
+  .week-day h3{margin:0 0 8px;font-size:15px}
+  .week-day .today-tag{color:var(--fri-gold-300);font-size:10.5px;font-weight:800;
+    letter-spacing:.8px;text-transform:uppercase;margin-left:8px}
+  .week-event{border-top:1px solid var(--fri-line);padding:10px 0 2px}
+  .week-event:first-of-type{border-top:0;padding-top:2px}
+  .week-event h4{margin:4px 0;font-size:14px}
+  .week-event p{margin:4px 0;color:var(--fri-muted);font-size:12.5px;line-height:1.55}
+  .week-meta{display:flex;gap:8px;flex-wrap:wrap;align-items:center;
+    color:var(--fri-faint);font-size:12px;font-variant-numeric:tabular-nums}
+  .week-badge{background:#134e4a99;color:var(--fri-teal-300);border:1px solid #2dd4bf55;
+    border-radius:999px;padding:2px 8px;font-size:10px;font-weight:700;
+    letter-spacing:.7px;text-transform:uppercase}
+  .next-window{border-color:#2dd4bf66}
+  .next-window .objective-title{font-size:17px;font-weight:800;margin:2px 0}
+
   /* ---- news / devlog view ---- */
   .news-list{display:flex;flex-direction:column;gap:12px}
   .news-item{background:var(--fri-card);border:1px solid var(--fri-line);
@@ -451,6 +471,9 @@
   <button class="nav-btn" id="nav-news" type="button" onclick="showView('news')">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 4h13v16H5z"/><path d="M18 8h2v10a2 2 0 0 1-2 2"/><path d="M8 8h7M8 12h7M8 16h4"/></svg>
     <span class="nav-label" data-i18n="navNews">News</span></button>
+  <button class="nav-btn" id="nav-calendar" type="button" onclick="showView('calendar')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+    <span class="nav-label" data-i18n="navCalendar">Calendar</span></button>
   <button class="nav-btn" id="nav-panel" type="button" onclick="showView('panel')">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18M8 16h5"/></svg>
     <span class="nav-label" data-i18n="navPanel">Characters</span><span class="lock" id="panel-lock" data-i18n="signInFirst">Sign in</span></button>
@@ -548,6 +571,11 @@
         <p><button class="ghost" type="button" onclick="showView('news')">All news</button></p>
       </section>
     </div>
+    <section class="panel next-window" aria-labelledby="this-week-title">
+      <h3 id="this-week-title">This week in Friheim</h3>
+      <div id="this-week-body" role="status"><p class="empty">Loading the weekly calendar…</p></div>
+      <p><button class="ghost" type="button" onclick="showView('calendar')">Weekly calendar</button></p>
+    </section>
     <section class="panel" id="notes">
       <h3 data-i18n="expectTitle">What to expect</h3>
       <p data-i18n-html="expectHtml">Auction House instead of alt-vending, a teleporter to cities and unlocked dungeon entrances, and shop credits earned by playing — never bought with power. Gentle anti-abuse, with warnings before any sanction.</p>
@@ -562,6 +590,35 @@
       <p class="news-state" data-i18n="newsLoading">Loading news…</p>
     </div>
     <p><button class="ghost" type="button" onclick="refreshNews(true)" data-i18n="newsRefresh">Refresh news</button></p>
+  </section>
+
+  <!-- Weekly calendar view: same structured schedule as the site
+       calendar page, rendered from WEEKLY_EVENTS below. Friheim is
+       in closed testing, so this is the planned weekly rhythm for
+       public play, not a claim that every window is live today;
+       realm status below is the live check. -->
+  <section class="view" id="view-calendar" aria-labelledby="calendar-title">
+    <h2 id="calendar-title">Weekly calendar</h2>
+    <p class="lede">A reason to log in today, and a rhythm you can plan a guild around. Every window below is free to enter, rewards are earned by playing, and the weekly booster cap resets for everyone at the same moment — there is no paid entry and no VIP rate.</p>
+    <p class="empty">Times are shown in Europe/Lisbon. Friheim is in closed testing: this is the planned weekly rhythm for public play, and any change is announced in the news before it counts.</p>
+    <section class="panel next-window" aria-labelledby="next-window-title">
+      <h3 id="next-window-title">Next planned window</h3>
+      <div id="next-window-body" role="status"><p class="empty">Checking the calendar…</p></div>
+    </section>
+    <div class="week-grid" id="weekly-calendar" role="status"></div>
+    <section class="panel"><h3>Realm status now</h3>
+      <p class="empty">Live check, separate from the planned calendar above. “Reported offline” means the realm status API answered offline; “Unavailable” means the check itself failed, so the launcher does not guess.</p>
+      <div id="calendar-services" role="status"><p class="empty">Checking…</p></div>
+      <p><button class="ghost" type="button" onclick="refreshRealmStatus(true)">Refresh status</button></p></section>
+    <section class="panel">
+      <h3>How the week fits together</h3>
+      <ul class="tight" style="margin:6px 0;padding-left:18px;color:#c7dbe8;font-size:13.5px;line-height:1.6">
+        <li><b>Monday resets the ceiling:</b> booster cap, hunting rotation and MVP bounty refresh together, so the week starts equal for everyone.</li>
+        <li><b>Weeknights are for queues and bounties:</b> battlegrounds twice, one MVP bounty window, and a hunting evening on Swift and Storm.</li>
+        <li><b>The weekend is for guilds:</b> War of Emperium on Saturday evening and a second, earlier front on Sunday.</li>
+      </ul>
+      <p>The fairness rules behind these windows — earned boosters, 1x MVP cards, cosmetics-only money — are the same on every realm.</p>
+    </section>
   </section>
 
   <!-- Panel view -->
@@ -725,7 +782,7 @@
   <!-- Support view -->
   <section class="view" id="view-support" aria-labelledby="support-title">
     <h2 id="support-title">Support</h2>
-    <p class="lede">Service state first, then the short answers. If a realm is unavailable here, Play will say so instead of guessing.</p>
+    <p class="lede">Service state first, then the short answers. “Reported offline” means the realm status API answered offline; “Unavailable” means the check itself failed. The launcher never guesses a realm online.</p>
     <section class="panel"><h3>Services</h3><div id="support-services" role="status"><p class="empty">Checking…</p></div>
       <p><button class="ghost" type="button" onclick="refreshRealmStatus(true)">Refresh status</button>
       <button class="ghost" type="button" onclick="copyDiagnostics()">Copy diagnostics</button></p></section>
@@ -746,7 +803,7 @@
   var STRINGS={en:{
     tagline:'Free Renewal, no pay-to-win.',
     badge:'LOCAL PATCH SERVER \u00b7 TEST',
-    navPlay:'Play', navNews:'News', navPanel:'Characters', navTools:'Tools', navSupport:'Support', realmStatus:'Realm status', statusChecking:'Checking\u2026', language:'Language', signInFirst:'Sign in',
+    navPlay:'Play', navNews:'News', navCalendar:'Calendar', navPanel:'Characters', navTools:'Tools', navSupport:'Support', realmStatus:'Realm status', statusChecking:'Checking\u2026', language:'Language', signInFirst:'Sign in',
     newsTitle:'News & Devlog',
     newsLede:'Development news from the Friheim team \u2014 what changed, what is being tested and what comes next.',
     newsLoading:'Loading news\u2026', newsRefresh:'Refresh news',
@@ -878,7 +935,7 @@
   var currentView='play';
   function showView(name){
     currentView=name;
-    ['play','news','panel','auction','tools','settings','support','account'].forEach(function(v){
+    ['play','news','calendar','panel','auction','tools','settings','support','account'].forEach(function(v){
       el('view-'+v).classList.toggle('active',v===name);
       var nav=el('nav-'+v);
       nav.classList.toggle('active',v===name);
@@ -886,6 +943,7 @@
       else nav.removeAttribute('aria-current');
     });
     if(name==='news')refreshNews(false);
+    if(name==='calendar'){renderWeeklyCalendar();refreshRealmStatus(false);}
     if(name==='panel'&&signedInUser)refreshPanel();
     if(name==='auction'&&signedInUser)ahEnter();
     if(name==='support'||name==='tools')refreshRealmStatus(false);
@@ -1059,42 +1117,195 @@
     if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();selectRealm(id);}
   }
 
+
+  /* ---- weekly calendar (growth) ----
+     Same structured schedule as the site calendar page
+     (friheim-site src/data/weekly-calendar.ts): weekday is ISO
+     1=Monday..7=Sunday, times are wall-clock in Europe/Lisbon,
+     end:null is an instant such as the weekly reset. This is the
+     planned rhythm for public play while Friheim is in closed
+     testing; it never claims a window is live on a realm. Realm
+     status is the separate live check below. */
+  var WEEKLY_TIME_ZONE='Europe/Lisbon';
+  var WEEKLY_DAYS=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+  var WEEKLY_CATEGORY_LABELS={reset:'Reset',woe:'WoE',battlegrounds:'Battlegrounds',
+    'mvp-bounty':'MVP bounty',hunting:'Hunting'};
+  var WEEKLY_EVENTS=[
+    {id:'weekly-reset',weekday:1,start:'00:00',end:null,category:'reset',
+     title:'Weekly reset',realms:['Pure','Swift','Storm'],
+     description:'Booster cap and the hunting and MVP bounty rotations refresh for everyone at the same moment. Money cannot move or raise this reset.'},
+    {id:'battlegrounds-tuesday',weekday:2,start:'20:00',end:'22:00',category:'battlegrounds',
+     title:'Battlegrounds evening',realms:['Pure','Swift','Storm'],
+     description:'Queued team battles for badges and earned credits. Entry is free and gear comes from playing, never from a shop.'},
+    {id:'mvp-bounty-wednesday',weekday:3,start:'20:00',end:'22:00',category:'mvp-bounty',
+     title:'MVP bounty window',realms:['Pure','Swift','Storm'],
+     description:'A featured set of MVPs carries a bounty in earned credits, weighted by difficulty and time. MVP card rates stay 1x on every realm.'},
+    {id:'battlegrounds-thursday',weekday:4,start:'20:00',end:'22:00',category:'battlegrounds',
+     title:'Battlegrounds evening',realms:['Pure','Swift','Storm'],
+     description:'The second battlegrounds evening of the week, so one missed night does not lock anyone out of the rotation.'},
+    {id:'hunting-friday',weekday:5,start:'19:00',end:'23:00',category:'hunting',
+     title:'Hunting evening',realms:['Swift','Storm'],
+     description:'Hunting missions pay their weekly best on the faster realms. Pure keeps its vanilla pace without a mission board, by design.'},
+    {id:'woe-saturday',weekday:6,start:'20:00',end:'22:00',category:'woe',
+     title:'War of Emperium',realms:['Pure','Swift','Storm'],
+     description:'The week\'s main castle war. Guilds bring what they earned; there is no paid entry, rented power or VIP advantage.'},
+    {id:'woe-sunday',weekday:7,start:'17:00',end:'19:00',category:'woe',
+     title:'War of Emperium — second front',realms:['Pure','Swift','Storm'],
+     description:'A second, earlier castle war for guilds that cannot make Saturday evening, closing the week before Monday\'s reset.'}
+  ];
+  function weeklyMinutes(hhmm){
+    var parts=String(hhmm).split(':');
+    return (Number(parts[0])||0)*60+(Number(parts[1])||0);
+  }
+  /* Wall-clock parts in the calendar time zone, whatever zone the
+     player's machine is in. Weekday returns ISO 1..7. */
+  function calendarNowParts(now){
+    var parts=new Intl.DateTimeFormat('en-GB',{timeZone:WEEKLY_TIME_ZONE,
+      weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now);
+    var byType={};
+    parts.forEach(function(part){byType[part.type]=part.value;});
+    var weekdays={Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6,Sun:7};
+    return {weekday:weekdays[byType.weekday]||1,
+      minutes:(Number(byType.hour)%24)*60+(Number(byType.minute)||0)};
+  }
+  /* Next planned window from wall-clock parts. Pure over its
+     input so it can be checked without a live clock. Countdowns
+     are wall-clock arithmetic; across a DST change they can be
+     off by the shifted hour, which the planned-rhythm wording
+     already covers. */
+  function nextWeeklyWindow(parts){
+    var best=null;
+    WEEKLY_EVENTS.forEach(function(event){
+      var start=weeklyMinutes(event.start);
+      var end=event.end?weeklyMinutes(event.end):start;
+      for(var offset=0;offset<=7;offset++){
+        var weekday=((parts.weekday-1+offset)%7)+1;
+        if(weekday!==event.weekday)continue;
+        var startsIn=offset*1440+start-parts.minutes;
+        var endsIn=offset*1440+end-parts.minutes;
+        if(endsIn<=0)continue;
+        if(event.end===null&&startsIn<=0)continue;
+        if(!best||startsIn<best.startsIn){
+          best={event:event,offset:offset,startsIn:startsIn,endsIn:endsIn,
+            live:startsIn<=0&&endsIn>0};
+        }
+        break;
+      }
+    });
+    return best;
+  }
+  function formatStartsIn(minutes){
+    if(minutes<=0)return 'now';
+    if(minutes<60)return 'in '+minutes+'m';
+    var hours=Math.floor(minutes/60),mins=minutes%60;
+    if(hours<24)return 'in '+hours+'h'+(mins?' '+mins+'m':'');
+    var days=Math.floor(hours/24);
+    return 'in '+days+'d '+(hours%24)+'h';
+  }
+  function weeklyWindowLabel(next){
+    var event=next.event;
+    var when=WEEKLY_DAYS[event.weekday-1]+' '+event.start
+      +(event.end?'–'+event.end:'')+' '+WEEKLY_TIME_ZONE;
+    return (next.live?'Now (planned): ':'Next planned window: ')
+      +event.title+' — '+when+' ('+formatStartsIn(next.startsIn)+')'
+      +' · '+event.realms.join(' · ');
+  }
+  function renderWeeklyCalendar(){
+    var parts=calendarNowParts(new Date());
+    var next=nextWeeklyWindow(parts);
+    var label=next?weeklyWindowLabel(next):'No weekly window scheduled.';
+    var nextBody=el('next-window-body');
+    if(nextBody)nextBody.innerHTML='<p class="objective-title">'+esc(label)+'</p>'
+      +(next?'<p>'+esc(next.event.description)+'</p>':'');
+    var thisWeek=el('this-week-body');
+    if(thisWeek)thisWeek.innerHTML='<p>'+esc(label)+'</p>';
+    var grid=el('weekly-calendar');
+    if(!grid)return;
+    grid.innerHTML=WEEKLY_DAYS.map(function(day,index){
+      var weekday=index+1;
+      var events=WEEKLY_EVENTS.filter(function(event){return event.weekday===weekday;});
+      var body=events.length?events.map(function(event){
+        return '<article class="week-event"><div class="week-meta">'
+          +'<span class="week-badge">'+esc(WEEKLY_CATEGORY_LABELS[event.category]||event.category)+'</span>'
+          +'<span>'+esc(event.start+(event.end?'–'+event.end:''))+'</span>'
+          +'<span>'+esc(event.realms.join(' · '))+'</span></div>'
+          +'<h4>'+esc(event.title)+'</h4><p>'+esc(event.description)+'</p></article>';
+      }).join(''):'<p class="empty">Open play — no scheduled window.</p>';
+      return '<section class="week-day'+(weekday===parts.weekday?' today':'')+'">'
+        +'<h3>'+esc(day)+(weekday===parts.weekday?'<span class="today-tag">Today</span>':'')
+        +'</h3>'+body+'</section>';
+    }).join('');
+  }
+
   var realmStatusById={}, realmStatusBusy=false, realmStatusLoadedAt=0;
   var realmNames={pure:'Pure',swift:'Swift',storm:'Storm'};
+  /* Honest realm status: four distinct states, never collapsed.
+     unavailable = the check itself failed (no answer);
+     online / reported-offline = the status API answered;
+     unknown = it answered without a usable online flag.
+     Player counts only ever show for an online answer, and a
+     stale or future-dated check is labelled as such. */
+  function realmStatusKind(st){
+    if(!st||st.error)return 'unavailable';
+    if(st.online===true)return 'online';
+    if(st.online===false)return 'offline';
+    return 'unknown';
+  }
   function realmStatusText(st){
-    if(!st)return 'Unavailable';
-    if(st.error)return 'Unavailable';
-    return st.online?'Online':'Offline';
+    var kind=realmStatusKind(st);
+    if(kind==='online')return 'Online';
+    if(kind==='offline')return 'Reported offline';
+    if(kind==='unknown')return 'Unknown';
+    return 'Unavailable';
+  }
+  function realmStatusDetail(st){
+    var kind=realmStatusKind(st);
+    if(kind==='unavailable')return 'Unavailable — last check failed';
+    var detail=realmStatusText(st);
+    if(kind==='online'&&typeof st.playersOnline==='number'&&st.playersOnline>=0){
+      detail+=' · '+st.playersOnline+' online';
+    }
+    if(typeof st.checkedAtUnix==='number'&&st.checkedAtUnix>0){
+      var ageSeconds=Math.floor(Date.now()/1000)-st.checkedAtUnix;
+      detail+=' · checked '+new Date(st.checkedAtUnix*1000).toLocaleTimeString();
+      if(ageSeconds>300||ageSeconds<-60)detail+=' (stale check)';
+    }else{
+      detail+=' · check time unknown';
+    }
+    return detail;
   }
   function renderRealmStatus(){
     var ids=['pure','swift','storm'];
     el('realm-status-list').innerHTML=ids.map(function(id){
       var st=realmStatusById[id];
-      var cls=!st||st.error?'unknown':(st.online?'online':'offline');
-      var count=st&&typeof st.playersOnline==='number'?String(st.playersOnline):'—';
+      var kind=realmStatusKind(st);
+      var cls=kind==='online'?'online':(kind==='offline'?'offline':'unknown');
+      var count=kind==='online'&&typeof st.playersOnline==='number'&&st.playersOnline>=0
+        ?String(st.playersOnline):'—';
       return '<button type="button" class="realm-row'+(id===currentRealm?' selected':'')
-        +'" onclick="selectRealm(\''+id+'\')" aria-label="'+realmNames[id]+' '+realmStatusText(st)+'">'
+        +'" onclick="selectRealm(\''+id+'\')" title="'+esc(realmStatusDetail(st))
+        +'" aria-label="'+realmNames[id]+' '+esc(realmStatusDetail(st))+'">'
         +'<span class="status-dot '+cls+'" aria-hidden="true"></span>'
         +'<span class="realm-name">'+realmNames[id]+'</span>'
         +'<span class="count" title="Players online">'+count+'</span></button>';
     }).join('');
-    el('support-services').innerHTML=ids.map(function(id){
+    var services=ids.map(function(id){
       var st=realmStatusById[id];
-      var cls=!st||st.error?'unknown':(st.online?'online':'offline');
-      var detail=st&&!st.error
-        ? realmStatusText(st)+(typeof st.playersOnline==='number'?' · '+st.playersOnline+' online':'')
-          +(st.checkedAtUnix?' · checked '+new Date(st.checkedAtUnix*1000).toLocaleTimeString():'')
-        : 'Unavailable — last check failed';
+      var kind=realmStatusKind(st);
+      var cls=kind==='online'?'online':(kind==='offline'?'offline':'unknown');
       return '<div class="service-row"><span class="status-dot '+cls+'"></span><b>'
-        +realmNames[id]+'</b><span>'+esc(detail)+'</span></div>';
-    }).join('')+'<div class="service-row"><span class="status-dot unknown"></span><b>Patch</b><span>'
+        +realmNames[id]+'</b><span>'+esc(realmStatusDetail(st))+'</span></div>';
+    }).join('');
+    el('support-services').innerHTML=services
+      +'<div class="service-row"><span class="status-dot unknown"></span><b>Patch</b><span>'
       +esc(phase==='ready'?'Verified ready':phase)+'</span></div>';
+    var calendarServices=el('calendar-services');
+    if(calendarServices)calendarServices.innerHTML=services;
     document.querySelectorAll('.realm').forEach(function(card){
       var st=realmStatusById[card.dataset.realm];
       var live=card.querySelector('.realm-live');
       if(!live){live=document.createElement('span');live.className='realm-live';card.appendChild(live);}
-      live.textContent=realmStatusText(st)
-        +(st&&typeof st.playersOnline==='number'?' · '+st.playersOnline+' online':'');
+      live.textContent=realmStatusDetail(st);
     });
   }
   function refreshRealmStatus(force){
@@ -1121,8 +1332,7 @@
       'Signed in: '+(signedInUser?'yes':'no')];
     ['pure','swift','storm'].forEach(function(id){
       var st=realmStatusById[id];
-      lines.push(realmNames[id]+': '+realmStatusText(st)
-        +(st&&typeof st.playersOnline==='number'?' ('+st.playersOnline+' online)':''));});
+      lines.push(realmNames[id]+': '+realmStatusDetail(st));});
     var text=lines.join('\n');
     function done(){toast('ok','Diagnostics copied.');}
     if(navigator.clipboard&&navigator.clipboard.writeText){
@@ -2464,9 +2674,9 @@
 
   /* Automatic flow: opening the launcher is enough. No Setup button. */
   window.addEventListener('load',function(){
-    loadLauncherSettings();renderAccount();renderRealmStatus();refreshRealmStatus(true);refreshNews(false);
+    loadLauncherSettings();renderAccount();renderWeeklyCalendar();renderRealmStatus();refreshRealmStatus(true);refreshNews(false);
     external.invoke('auth_status');
-    setInterval(function(){refreshRealmStatus(false);},60000);
+    setInterval(function(){refreshRealmStatus(false);renderWeeklyCalendar();},60000);
     setTimeout(startFlow,250);
   });
 </script>

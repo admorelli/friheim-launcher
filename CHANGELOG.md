@@ -1,6 +1,21 @@
 # Changelog
 
 ## [Unreleased]
+### Added
+- Weekly calendar page in the launcher (sidebar Calendar, next
+  planned window also on Play): Monday reset, battlegrounds
+  evenings, MVP bounty window, Swift/Storm hunting evening and
+  weekend War of Emperium, rendered from the same structured
+  schedule as the site calendar, times in Europe/Lisbon with
+  today highlighted. Labelled as the planned rhythm for public
+  play while Friheim is in closed testing.
+### Changed
+- Realm status is honest about what it knows: Online, Reported
+  offline (the status API answered offline), Unavailable (the
+  check itself failed) and Unknown are distinct states; player
+  counts show only for an online answer, and stale checks are
+  labelled with their check time in the rail, realm cards,
+  Calendar, Support and diagnostics.
 
 ## [0.5.0] - 2027-01-01
 ### Changed
