@@ -1009,12 +1009,18 @@ fn handle_panel_data(ctx: &UiContext) {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build();
-        let payload = match runtime {
+        let mut payload = match runtime {
             Ok(runtime) => runtime
                 .block_on(auth::panel_data(&realm.id, &api_url))
                 .unwrap_or_else(|_| serde_json::json!({ "error": "panel_unavailable" })),
             Err(_) => serde_json::json!({ "error": "panel_unavailable" }),
         };
+        // Tag the payload with the realm it was fetched for, so the
+        // page can drop a stale response after a realm switch
+        // instead of showing one realm's characters on another.
+        if let Some(object) = payload.as_object_mut() {
+            object.insert("realm".to_string(), serde_json::json!(realm.id));
+        }
         ctx.eval(&format!("friheimPanel({})", payload));
     });
 }
@@ -1262,6 +1268,7 @@ mod tests {
         for id in [
             "nav-play",
             "nav-news",
+            "nav-charter",
             "nav-panel",
             "nav-auction",
             "nav-tools",
@@ -1281,6 +1288,14 @@ mod tests {
             "id=\"view-support\"",
             "Earned credits",
             "Cosmetic credits",
+            "id=\"view-charter\"",
+            "Fair-play charter",
+            "MVP cards drop at <b>1x</b> on every realm",
+            "No surprise wipe",
+            "id=\"next-objective\"",
+            "function nextObjectiveFor(input)",
+            "Create your first character on",
+            "showView('charter')",
             "Friheim<span class=\"gold\">◆</span>",
         ] {
             assert!(FRIHEIM_INDEX_HTML.contains(marker), "missing {marker}");

@@ -1,6 +1,19 @@
 # Changelog
 
 ## [Unreleased]
+### Added
+- Fair-play charter page in the launcher (sidebar Charter, linked
+  from Play, Support and account creation): fixed Pure/Swift/Storm
+  rates with MVP cards at 1x everywhere, real money for cosmetics
+  only, earned and weekly-capped boosters, no surprise wipe, and
+  the bots/multiclienting/RMT rules with gentle enforcement. Same
+  promise as the site charter, readable offline; no external URL
+  is invented while Friheim has no public site address.
+- Next objective panel on Play: onboarding steps and one concrete
+  next step derived only from the session, selected realm and that
+  realm's panel data (characters, weekly allowance). Unknown or
+  unavailable panel data is shown as such, never as "no character",
+  and stale panel responses for another realm are dropped.
 
 ## [0.5.0] - 2027-01-01
 ### Changed

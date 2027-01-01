@@ -383,6 +383,26 @@
     .realm-row{justify-content:center}.rail-play #btn-play{font-size:11px;padding:13px 1px}.rail-play .icon-play{display:none}#rail{padding-left:10px;padding-right:10px}
     .rail-play #play-reason{display:none}.top-pill.credits{display:none}.play-grid{grid-template-columns:1fr}}
 
+  /* ---- fair-play charter + next objective (growth) ---- */
+  .charter-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+  .charter-grid .panel h3{margin-bottom:4px}
+  .charter-rate{color:var(--fri-gold-300);font-weight:800;font-size:15px}
+  .panel ul.tight{margin:6px 0;padding-left:18px;color:#c7dbe8;font-size:13.5px;line-height:1.6}
+  .objective{border-color:#e3b34166;background:linear-gradient(160deg,#e3b34114,#ffffff08)}
+  .objective h3{margin-bottom:4px}
+  .objective .objective-title{font-size:17px;font-weight:800;color:var(--fri-text);margin:2px 0}
+  .objective-steps{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 4px}
+  .objective-step{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--fri-faint);
+    border:1px solid var(--fri-line);border-radius:999px;padding:5px 11px 5px 7px}
+  .objective-step .dot{width:17px;height:17px;border-radius:50%;display:grid;place-items:center;
+    font-size:10px;font-weight:800;background:#ffffff14;color:var(--fri-muted)}
+  .objective-step.done{color:var(--fri-teal-300)}
+  .objective-step.done .dot{background:var(--fri-teal-400);color:#04211d}
+  .objective-step.current{color:var(--fri-text);border-color:#e3b34188}
+  .objective-step.current .dot{background:var(--fri-gold-400);color:var(--fri-gold-ink)}
+  .objective-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+  .objective-actions .ghost{padding:10px 16px}
+
   /* ---- news / devlog view ---- */
   .news-list{display:flex;flex-direction:column;gap:12px}
   .news-item{background:var(--fri-card);border:1px solid var(--fri-line);
@@ -451,6 +471,9 @@
   <button class="nav-btn" id="nav-news" type="button" onclick="showView('news')">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 4h13v16H5z"/><path d="M18 8h2v10a2 2 0 0 1-2 2"/><path d="M8 8h7M8 12h7M8 16h4"/></svg>
     <span class="nav-label" data-i18n="navNews">News</span></button>
+  <button class="nav-btn" id="nav-charter" type="button" onclick="showView('charter')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4.5"/></svg>
+    <span class="nav-label" data-i18n="navCharter">Charter</span></button>
   <button class="nav-btn" id="nav-panel" type="button" onclick="showView('panel')">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18M8 16h5"/></svg>
     <span class="nav-label" data-i18n="navPanel">Characters</span><span class="lock" id="panel-lock" data-i18n="signInFirst">Sign in</span></button>
@@ -536,6 +559,10 @@
       <div class="bar indet" id="bar"><i id="bar-fill"></i></div>
       <div id="log"></div>
     </section>
+    <section class="panel objective" id="next-objective" aria-labelledby="next-objective-title">
+      <h3 id="next-objective-title">Next objective</h3>
+      <div id="next-objective-body" role="status"><p class="empty">Checking where you are…</p></div>
+    </section>
     <div class="play-grid">
       <section class="panel" aria-labelledby="continue-title">
         <h3 id="continue-title">Continue</h3>
@@ -551,6 +578,7 @@
     <section class="panel" id="notes">
       <h3 data-i18n="expectTitle">What to expect</h3>
       <p data-i18n-html="expectHtml">Auction House instead of alt-vending, a teleporter to cities and unlocked dungeon entrances, and shop credits earned by playing — never bought with power. Gentle anti-abuse, with warnings before any sanction.</p>
+      <p><button class="ghost" type="button" onclick="showView('charter')">Read the fair-play charter</button></p>
     </section>
   </section>
 
@@ -562,6 +590,61 @@
       <p class="news-state" data-i18n="newsLoading">Loading news…</p>
     </div>
     <p><button class="ghost" type="button" onclick="refreshNews(true)" data-i18n="newsRefresh">Refresh news</button></p>
+  </section>
+
+  <!-- Fair-play charter view: same promise as the site charter page,
+       readable offline in the launcher. No external URL is invented
+       while Friheim has no public site address. -->
+  <section class="view" id="view-charter" aria-labelledby="charter-title">
+    <h2 id="charter-title">Fair-play charter</h2>
+    <p class="lede">Friheim is free and has no pay-to-win. This charter is the written promise behind that sentence: what the rates are, what money can and cannot buy, and what happens to your progress. If anything here ever changes, it is announced first — never applied quietly and never retroactively sold.</p>
+    <section class="panel">
+      <h3>Fixed rates, the same for everyone</h3>
+      <p>You choose the server, never a rate. Each realm's rate is fixed by Friheim, identical for every account, and there is no per-player slider, no paid rate and no VIP rate.</p>
+      <div class="charter-grid">
+        <section class="panel"><h3>Pure</h3><p class="charter-rate">3x EXP · 2x drops · 1x cards</p>
+          <p>Midgard Pure, the calm original pace. Running now in closed testing.</p></section>
+        <section class="panel"><h3>Swift</h3><p class="charter-rate">10x EXP · 5x drops · 3x cards</p>
+          <p>Fast and light, for players with less time. Opens when Pure is solid.</p></section>
+        <section class="panel"><h3>Storm</h3><p class="charter-rate">50x EXP · 10x drops · 5x cards</p>
+          <p>Intense progression, same fair rules. Opens when Pure is solid.</p></section>
+      </div>
+      <p>MVP cards drop at <b>1x</b> on every realm, including Storm. Speed changes how fast you level; it never changes who can buy their way past a rare drop.</p>
+    </section>
+    <section class="panel">
+      <h3>Real money buys cosmetics only</h3>
+      <ul class="tight">
+        <li><b>Never for sale:</b> EXP or drop rates, zeny, equipment, cards, refine or grade materials, MVP access, queue priority that affects progression, or any combat advantage.</li>
+        <li><b>Cosmetics carry no power:</b> costume items have no combat stats, no card slots and no enchants with stats. Looking different is the whole effect.</li>
+        <li><b>Two separate balances:</b> credits earned through gameplay and cosmetic credits are kept apart. Earned credits are never sold; cosmetic credits can only price costume items in the Auction House's separate cosmetic segment.</li>
+        <li><b>No VIP tier:</b> there is no subscription, premium account or supporter rank that changes rates, drops, storage power or access to content.</li>
+      </ul>
+      <p>Optional project support, if it ever exists, will be cosmetic-only, described here before it opens, and removable without losing anything you earned by playing.</p>
+    </section>
+    <section class="panel">
+      <h3>Boosters are earned, capped and shared fairly</h3>
+      <p>Boosters and earned credits come from playing — weighted by difficulty and time invested, so harder and longer content pays more than repeating the easiest route. They are capped weekly, so a free weekend and a paid wallet reach the same ceiling: the cap resets for everyone at the same moment, and money cannot raise it.</p>
+      <h3>No surprise wipe</h3>
+      <p>Your characters and items are not a seasonal reset waiting to happen. There is no surprise wipe: if a realm ever had to close or merge, it would be announced well in advance, with what happens to characters, items and credits written down before anything moves. Closed-testing progress is the one honest exception, and it is labelled as testing while it lasts.</p>
+    </section>
+    <section class="panel">
+      <h3>Bots, multiclienting and RMT</h3>
+      <ul class="tight">
+        <li><b>Bots and automation:</b> bots, cheats and gameplay automation are not allowed. Visual quality-of-life is only what the Friheim client offers to everyone, equally.</li>
+        <li><b>Multiclienting:</b> running extra clients to farm, buff, vend, hold spots or feed another character is not allowed. The Auction House replaces alt vending, so nobody needs a second client to sell while offline. Playing together with other people in your household is fine — each person plays their own account.</li>
+        <li><b>RMT:</b> buying or selling zeny, items, credits or accounts for real money is not allowed, on either side of the trade. Progression changes hands by playing and through the in-game economy only.</li>
+        <li><b>Accounts:</b> one person, their accounts, no credential sharing. We never ask for your password by email, chat or any form outside official registration.</li>
+      </ul>
+      <p>Enforcement is gentle and documented: a clear warning with what was detected and how to fix it, progressive temporary sanctions if it repeats, and a permanent ban only for repeated, documented abuse.</p>
+    </section>
+    <section class="panel">
+      <h3>What it costs, and where support would go</h3>
+      <p>Server costs are small in this phase — hosting, domain and backups — and are covered by the project, not by selling power. If optional cosmetic support ever opens, this page will say beforehand what it funds, and a periodic summary of costs and support will be published. Support would keep the lights on; it would never become a second progression system, and Friheim does not promise returns, tokens or resale value on anything.</p>
+      <h3>Changes to this charter</h3>
+      <p>This charter can gain detail as systems open, but its core does not move: fixed rates, cosmetics-only money, earned boosters, no VIP rate and no surprise wipe. Any change is announced in the news and written here before it takes effect.</p>
+      <p><button class="ghost" type="button" onclick="showView('play')">Back to Play</button>
+      <button class="ghost" type="button" onclick="showView('news')">News</button></p>
+    </section>
   </section>
 
   <!-- Panel view -->
@@ -655,6 +738,7 @@
         <label><span data-i18n="repeatPassword">Repeat password</span>
           <input id="register-password2" name="password2" type="password" autocomplete="new-password" required minlength="10" maxlength="128"></label>
         <label class="check"><input id="register-accept" type="checkbox" required> <span data-i18n="acceptRules">I accept the server rules</span></label>
+        <p class="auth-note">Before you accept: <button class="ghost" type="button" onclick="showView('charter')" style="padding:6px 12px">Read the fair-play charter</button></p>
         <button id="btn-register-submit" type="submit">
           <span class="spinner" aria-hidden="true"></span>
           <span id="btn-register-submit-label" data-i18n="createAccount">Create account</span></button>
@@ -733,7 +817,8 @@
       <details class="faq"><summary>Why can I not press Play?</summary><p>Play unlocks after the signed patch manifest, client and data verify. If the update fails, use Tools → Verify / repair and keep the diagnostic report.</p></details>
       <details class="faq"><summary>Do I need a different account per realm?</summary><p>No. One global Friheim account works on Pure, Swift and Storm; characters, items and economy are separate in each realm.</p></details>
       <details class="faq"><summary>Where do Auction House claims go?</summary><p>Bought items and sale proceeds wait in Claims and are collected in game with @ah claims. Selling and buy orders are also in game; the launcher covers browsing, zeny buying with an offline character, cancelling and history.</p></details>
-      <details class="faq"><summary>Can real money buy power?</summary><p>No. Earned credits come from gameplay. Cosmetic credits are separate and only for costumes without stats or slots.</p></details>
+      <details class="faq"><summary>Can real money buy power?</summary><p>No. Earned credits come from gameplay. Cosmetic credits are separate and only for costumes without stats or slots.</p>
+        <p><button class="ghost" type="button" onclick="showView('charter')">Read the fair-play charter</button></p></details>
     </section>
   </section>
 </main>
@@ -746,7 +831,7 @@
   var STRINGS={en:{
     tagline:'Free Renewal, no pay-to-win.',
     badge:'LOCAL PATCH SERVER \u00b7 TEST',
-    navPlay:'Play', navNews:'News', navPanel:'Characters', navTools:'Tools', navSupport:'Support', realmStatus:'Realm status', statusChecking:'Checking\u2026', language:'Language', signInFirst:'Sign in',
+    navPlay:'Play', navNews:'News', navCharter:'Charter', navPanel:'Characters', navTools:'Tools', navSupport:'Support', realmStatus:'Realm status', statusChecking:'Checking\u2026', language:'Language', signInFirst:'Sign in',
     newsTitle:'News & Devlog',
     newsLede:'Development news from the Friheim team \u2014 what changed, what is being tested and what comes next.',
     newsLoading:'Loading news\u2026', newsRefresh:'Refresh news',
@@ -878,7 +963,7 @@
   var currentView='play';
   function showView(name){
     currentView=name;
-    ['play','news','panel','auction','tools','settings','support','account'].forEach(function(v){
+    ['play','news','charter','panel','auction','tools','settings','support','account'].forEach(function(v){
       el('view-'+v).classList.toggle('active',v===name);
       var nav=el('nav-'+v);
       nav.classList.toggle('active',v===name);
@@ -886,7 +971,8 @@
       else nav.removeAttribute('aria-current');
     });
     if(name==='news')refreshNews(false);
-    if(name==='panel'&&signedInUser)refreshPanel();
+    if(name==='play'){renderNextObjective();if(signedInUser)refreshPanel(false);}
+    if(name==='panel'&&signedInUser)refreshPanel(true);
     if(name==='auction'&&signedInUser)ahEnter();
     if(name==='support'||name==='tools')refreshRealmStatus(false);
     if(name==='account'&&!signedInUser)setTimeout(function(){el('auth-username').focus()},60);
@@ -1112,7 +1198,7 @@
     document.querySelectorAll('[data-char-realm]').forEach(function(b){
       b.setAttribute('aria-pressed',b.dataset.charRealm===id?'true':'false');});
     if(id!==currentRealm)selectRealm(id);
-    setTimeout(function(){if(signedInUser)refreshPanel();},350);
+    setTimeout(function(){if(signedInUser)refreshPanel(true);},350);
   }
   function copyDiagnostics(){
     var lines=['Friheim launcher diagnostics',
@@ -1190,6 +1276,7 @@
       }
       renderRealms(s.realms,s.realm);
       if(s.realmName)el('play-title').textContent=s.realmName;
+      if(realmChanged){renderNextObjective();if(signedInUser)refreshPanel(false);}
     }
     if(s.launcherVersion){var versionText=S.launcherVersion(s.launcherVersion,s.launcherUpdate);
       el('launcher-version').textContent=versionText;el('tools-versions').textContent=versionText;}
@@ -1209,6 +1296,7 @@
       schedulePatchCheck(lastPatchFingerprint?PATCH_CHECK_MS:250);
     }
     el('play-reason').textContent=playReason();
+    renderNextObjective();
   }
   function friheimError(m){fail(m)}
   function friheimSetupProgress(line){
@@ -1392,6 +1480,7 @@
       el('panel-locked').style.display='block';
       el('panel-content').style.display='none';
     }
+    renderNextObjective();
     el('top-account').textContent=signedInUser?('Account: '+signedInUser):'Not signed in';
     el('top-session').textContent='Session: '+(signedInUser?'signed in':'signed out');
     el('nav-account').textContent=signedInUser?'Account':'Sign in';
@@ -1403,6 +1492,7 @@
     setRegisterBusy(false);
     if(s&&s.username){
       var fresh=authAttempted&&wasBusy;
+      if(signedInUser!==s.username)resetPanelState();
       signedInUser=s.username;
       authAttempted=false;
       registerAttempted=false;
@@ -1410,6 +1500,7 @@
       registerFeedback(null);
       renderAccount();
       el('signedin-feedback').innerHTML=ICON_OK+'<span>'+esc(S.welcomeBack(s.username))+'</span>';
+      refreshPanel(false);
       if(fresh){
         toast('ok',S.welcomeBack(s.username));
         showView('play');
@@ -1417,6 +1508,7 @@
     }else{
       var hadUser=!!signedInUser;
       signedInUser=null;
+      resetPanelState();
       renderAccount();
       if(s&&s.error){
         if(registerAttempted){
@@ -1475,10 +1567,144 @@
     }).join('');
   }
 
+
+  /* ---- next objective / onboarding (Play) ----
+     Derived only from state the launcher actually knows: the
+     session, the selected realm and the panel payload for that
+     realm (characters + weekly allowance). Unknown panel data is
+     shown as loading/unavailable, never as "no character", and a
+     stale panel response for another realm is ignored. */
+  var panelState={realm:null,characters:null,allowance:null,error:false};
+  function resetPanelState(){
+    panelState={realm:null,characters:null,allowance:null,error:false};
+  }
+  function highestCharacter(chars){
+    var best=null;
+    (chars||[]).forEach(function(c){
+      if(!best||(Number(c.baseLevel)||0)>(Number(best.baseLevel)||0))best=c;
+    });
+    return best;
+  }
+  function objectiveSteps(signedIn,chars){
+    var best=highestCharacter(chars);
+    var base=best?(Number(best.baseLevel)||0):0;
+    var known=chars!==null;
+    function step(label,done,current){
+      return {label:label,state:done?'done':(current?'current':'')};
+    }
+    return [
+      step('Sign in',!!signedIn,!signedIn),
+      step('Choose a realm',!!signedIn,false),
+      step('Create a character',known&&chars.length>0,!!signedIn&&known&&chars.length===0),
+      step('First job (Base 10)',base>=10,known&&chars.length>0&&base<10),
+      step('Eden gear & cities (Base 40)',base>=40,base>=10&&base<40)
+    ];
+  }
+  /* Pure decision over known state; renderNextObjective supplies
+     the live values. Returns title/body/action/steps only. */
+  function nextObjectiveFor(input){
+    var realm=input.realmName;
+    var steps=objectiveSteps(input.signedIn,input.characters);
+    if(!input.signedIn){
+      return {steps:steps,
+        title:'Sign in to start on '+realm,
+        body:'One Friheim account works on Pure, Swift and Storm; characters stay separate per realm. Play uses a one-time ticket, so the client never asks for your password. New here? Creating the account is the first step, and the fair-play charter says what money can never buy.',
+        action:{kind:'account',label:'Sign in or create account'},
+        secondary:{kind:'charter',label:'Read the fair-play charter'}};
+    }
+    if(input.panelError){
+      return {steps:steps,
+        title:'Your characters could not be loaded',
+        body:'The account panel for '+realm+' is unavailable right now, so the launcher will not guess whether you have a character there. Your sign-in and Play are unaffected.',
+        action:{kind:'retry-panel',label:'Retry loading characters'},
+        secondary:{kind:'play',label:'Play '+realm}};
+    }
+    if(input.characters===null){
+      return {steps:steps,
+        title:'Loading your '+realm+' characters…',
+        body:'Checking the selected realm before suggesting a next step.',
+        action:null,secondary:null};
+    }
+    if(input.characters.length===0){
+      return {steps:steps,
+        title:'Create your first character on '+realm,
+        body:'Press Play, create your character in the client, then work toward Base 10 and your first job. The Job Changer waits in the Eden Group lobby, healers are in the cities, and @go to cities is free for normal players.',
+        action:{kind:'play',label:'Play '+realm+' and create'},
+        secondary:{kind:'charter',label:'Read the fair-play charter'}};
+    }
+    var best=highestCharacter(input.characters);
+    var base=Number(best.baseLevel)||0;
+    var who=best.name+' · Base '+base+' · Job '+(Number(best.jobLevel)||0);
+    var allowanceLine='';
+    if(input.allowance){
+      var manualsLeft=Math.max(0,(input.allowance.manualsPerWeek||0)-(input.allowance.manualsUsed||0));
+      var gumsLeft=Math.max(0,(input.allowance.gumsPerWeek||0)-(input.allowance.gumsUsed||0));
+      if(manualsLeft>0||gumsLeft>0){
+        allowanceLine=' Weekly allowance still available: '+manualsLeft+' manual(s), '+gumsLeft+' gum(s) — earned by playing, capped for everyone, never sold.';
+      }
+    }
+    var title,body;
+    if(base<10){
+      title='Reach Base 10 and pick your first job';
+      body=who+'. Finish the novice stretch, then choose your first job — the Job Changer is in the Eden Group lobby. Healers in the cities are free, and @go to cities costs nothing.';
+    }else if(base<40){
+      title='Gear up through Eden and learn the cities';
+      body=who+'. Eden gear quests carry this stretch; the Warper opens cities and dungeon entrances you have unlocked, and the Auction House replaces alt vending when you need to buy or sell.';
+    }else if(base<100){
+      title='Build toward Base 100';
+      body=who+'. Keep gear current through Eden and the Auction House, and check the weekly allowance before a long session — boosters are earned and capped, so plan them around the content that pays best for your time.';
+    }else if(base<140){
+      title='Push toward Base 140';
+      body=who+'. From here, level-appropriate content matters more than raw pace. Prices in the Auction House are transparent per currency, and earned credits come from difficulty and time invested, never from a shop.';
+    }else{
+      title='Endgame at your realm pace';
+      body=who+'. Chase the gear and content that fit your build; MVP cards stay 1x on every realm, cosmetics carry no stats, and nothing in the shop can buy the next step for you.';
+    }
+    return {steps:steps,title:title,body:body+allowanceLine,
+      action:{kind:'play',label:'Play '+realm},
+      secondary:{kind:'panel',label:'Characters'}};
+  }
+  function objectiveAction(kind){
+    if(kind==='play')playGame();
+    else if(kind==='retry-panel')refreshPanel(true);
+    else if(kind)showView(kind);
+  }
+  function renderNextObjective(){
+    var box=el('next-objective-body');
+    if(!box)return;
+    var known=panelState.realm===currentRealm;
+    var objective=nextObjectiveFor({
+      signedIn:!!signedInUser,
+      realmName:realmNames[currentRealm]||currentRealm,
+      characters:known?panelState.characters:null,
+      allowance:known?panelState.allowance:null,
+      panelError:known&&panelState.error
+    });
+    var steps=objective.steps.map(function(step,i){
+      var mark=step.state==='done'
+        ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>'
+        : String(i+1);
+      return '<span class="objective-step '+step.state+'"><span class="dot">'+mark+'</span>'+esc(step.label)+'</span>';
+    }).join('');
+    function button(action){
+      if(!action)return '';
+      var waiting=action.kind==='play'&&phase!=='ready';
+      return '<button class="ghost" type="button" '+(waiting?'disabled ':'')
+        +'onclick="objectiveAction(\''+action.kind+'\')">'
+        +esc(waiting?'Waiting for update…':action.label)+'</button>';
+    }
+    box.innerHTML='<p class="objective-title">'+esc(objective.title)+'</p>'
+      +'<p>'+esc(objective.body)+'</p>'
+      +'<div class="objective-steps" aria-label="Onboarding progress">'+steps+'</div>'
+      +'<div class="objective-actions">'+button(objective.action)+button(objective.secondary)+'</div>';
+    if(signedInUser&&!known)refreshPanel(false);
+  }
+
   /* ---- panel data via bridge (session stays in Rust, never in page) ---- */
   var panelBusy=false;
-  function refreshPanel(){
+  function refreshPanel(force){
     if(!signedInUser||panelBusy)return;
+    if(!force&&panelState.realm===currentRealm&&panelState.characters!==null)return;
     panelBusy=true;
     external.invoke('panel_data');
   }
@@ -1489,10 +1715,18 @@
   }
   function friheimPanel(d){
     panelBusy=false;
+    if(d&&d.realm&&d.realm!==currentRealm){
+      /* Stale response for the realm we just left: never render it
+         as the selected realm's characters. */
+      refreshPanel(true);
+      return;
+    }
     if(!d||d.error){
+      panelState={realm:currentRealm,characters:null,allowance:null,error:true};
       el('panel-characters').innerHTML='<p class="empty">'+esc(S.panelUnavailable)+'</p>';
       el('panel-allowance').innerHTML='<p class="empty">'+esc(S.panelUnavailable)+'</p>';
       el('panel-ah').textContent=S.ahPanel;
+      renderNextObjective();
       return;
     }
     var chars=(d.characters&&d.characters.characters)||[];
@@ -1508,7 +1742,7 @@
                      :(c.map?'<br>'+esc(S.lastMap(c.map)):''))
           +'</div><button type="button" class="char-play" onclick="showView(\'play\')">Play '+(realmNames[currentRealm]||'')+'</button></div>';
       }).join('');
-      var first=chars[0];
+      var first=highestCharacter(chars);
       el('continue-character').innerHTML='<p><b>'+esc(first.name)+'</b> · '+esc(S.baseJob(first.baseLevel,first.jobLevel))
         +(first.map?'<br>'+esc(S.lastMap(first.map)):'')+'</p>';
     }
@@ -1521,6 +1755,8 @@
     el('top-earned-credits').textContent=cr.earnedCredits==null?'Not live yet':String(cr.earnedCredits);
     el('top-cosmetic-credits').textContent=cr.cosmeticCredits==null?'Not live yet':String(cr.cosmeticCredits);
     el('panel-ah').textContent=S.ahPanel;
+    panelState={realm:(d.realm||currentRealm),characters:chars,allowance:al,error:false};
+    renderNextObjective();
   }
 
 
@@ -2464,7 +2700,7 @@
 
   /* Automatic flow: opening the launcher is enough. No Setup button. */
   window.addEventListener('load',function(){
-    loadLauncherSettings();renderAccount();renderRealmStatus();refreshRealmStatus(true);refreshNews(false);
+    loadLauncherSettings();renderAccount();renderNextObjective();renderRealmStatus();refreshRealmStatus(true);refreshNews(false);
     external.invoke('auth_status');
     setInterval(function(){refreshRealmStatus(false);},60000);
     setTimeout(startFlow,250);
